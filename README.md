@@ -163,6 +163,11 @@ Mit Anmeldung im Browser öffnen: Benutzer `kodini`, Passwort aus der `.env`.
 - `data/store.json`: aktueller Stand, atomar geschrieben.
 - `data/backups/`: höchstens ein Backup pro Stunde, die letzten zehn bleiben. Ein Import legt immer eines an.
 - **Export/Import** im Kopf der App: vollständige JSON-Datei, für Sicherungen ausserhalb des Servers.
+- **Prompts als Datei:** In „Favoriten & Verlauf“ lädt `TXT` oder `Word (RTF)` alle Einträge der
+  offenen Liste herunter (bei aktiver Suche nur die Treffer), mit allen Ausgaben je Prompt.
+  RTF öffnet in Word, LibreOffice und WordPad mit Schriftgrösse 12 und einem Prompt pro Seite.
+  TXT trennt die Prompts mit einem Seitenvorschub (Form Feed); eine Schriftgrösse kann eine
+  TXT-Datei nicht speichern.
 - Mehrere Geräte: Jede Speicherung trägt eine Revisionsnummer. Bei gleichzeitiger Änderung gewinnt
   das zuerst gespeicherte Gerät, das andere lädt neu und zeigt einen Hinweis.
 - Der Arbeitsentwurf (aktuelle Formularwerte) liegt zusätzlich im Browser, pro Gerät.

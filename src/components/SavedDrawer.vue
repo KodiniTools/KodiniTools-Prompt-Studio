@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { SavedPrompt } from '../../shared/schema'
 import { getCategory } from '../categories'
+import { buildExport, downloadFile, exportFileName, type ExportFormat } from '../lib/export'
 import { notify } from '../lib/notice'
 import { copyText, formatDate } from '../lib/text'
 import { useLibraryStore } from '../stores/library'
@@ -37,6 +38,19 @@ function mainText(entry: SavedPrompt): string {
 
 async function copy(entry: SavedPrompt): Promise<void> {
   if (await copyText(mainText(entry))) notify('Kopiert')
+}
+
+/** Lädt alle Einträge der aktuellen Liste herunter (bei aktiver Suche nur die Treffer). */
+function download(format: ExportFormat): void {
+  if (entries.value.length === 0) return
+  try {
+    const { content, mime } = buildExport(entries.value, format)
+    const scope = tab.value === 'favorites' ? 'favoriten' : 'verlauf'
+    downloadFile(exportFileName(scope, format), content, mime)
+    notify(`${entries.value.length} Prompts als ${format.toUpperCase()} gespeichert`)
+  } catch (err) {
+    notify(`Download fehlgeschlagen: ${(err as Error).message}`, 5000)
+  }
 }
 
 function clearHistory(): void {
@@ -88,6 +102,28 @@ function clearHistory(): void {
         @click="clearHistory"
       >
         {{ confirmClear ? 'Wirklich leeren?' : 'Leeren' }}
+      </button>
+    </div>
+
+    <div v-if="entries.length > 0" class="flex items-center gap-1.5 px-4 pb-2.5">
+      <span class="text-faint text-xs">
+        {{ query.trim() ? `${entries.length} Treffer` : `Alle ${entries.length}` }} herunterladen:
+      </span>
+      <button
+        type="button"
+        class="btn"
+        title="Reiner Text. Seitenvorschub zwischen den Prompts, keine Schriftgrösse."
+        @click="download('txt')"
+      >
+        TXT
+      </button>
+      <button
+        type="button"
+        class="btn"
+        title="Für Word, LibreOffice, WordPad: Schriftgrösse 12, ein Prompt pro Seite."
+        @click="download('rtf')"
+      >
+        Word (RTF)
       </button>
     </div>
 
