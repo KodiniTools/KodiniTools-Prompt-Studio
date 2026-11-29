@@ -14,12 +14,13 @@ function values(id: string, patch: Values = {}): Values {
 }
 
 describe('Registry', () => {
-  it('lädt die fünf Start-Kategorien in fester Reihenfolge', () => {
+  it('lädt die Kategorien in fester Reihenfolge', () => {
     expect(categories.map((c) => c.id)).toEqual([
       'stock-photo',
       'video-motion',
       'suno-music',
       'coding-xml',
+      'text-writing',
       'universal',
     ])
   })
@@ -204,5 +205,100 @@ describe('makeBrief', () => {
     expect(brief).toContain('- Hauptmotiv: a red bicycle')
     expect(brief).toContain('(key: prompt)')
     expect(brief).not.toContain('- Farbpalette:')
+  })
+})
+
+describe('Texte & Content', () => {
+  const c = cat('text-writing')
+
+  it('bleibt leer ohne Thema', () => {
+    expect(c.build(values('text-writing')).prompt).toBe('')
+  })
+
+  it('baut mit den Standardwerten einen gegliederten deutschen Prompt', () => {
+    const out = c.build(values('text-writing', { topic: 'MP3 in WAV umwandeln' })).prompt!
+    expect(out).toMatch(
+      /^# Rolle\nDu bist eine erfahrene Fachperson für das Format „Blogartikel“\./,
+    )
+    expect(out).toContain('Thema: MP3 in WAV umwandeln')
+    expect(out).toContain('Ton: sachlich, freundlich')
+    expect(out).toContain('Länge: rund 600 Wörter')
+    expect(out).toContain('Abschnitte mit Zwischenüberschriften') // Formregel der Textart
+    expect(out).toContain('- Erfinde keine Fakten, Zahlen, Zitate oder Quellen')
+    expect(out).not.toContain('# SEO')
+    expect(out).not.toContain('# Material')
+    expect(out).not.toMatch(/\n{3,}/)
+    expect(out.endsWith('frag nach, bevor du schreibst.')).toBe(true)
+  })
+
+  it('nimmt Zielgruppe, Kernaussagen, Keywords, CTA und Fassungen auf', () => {
+    const out = c.build(
+      values('text-writing', {
+        topic: 'Neues Tool',
+        textType: 'LinkedIn-Post',
+        audience: 'Podcaster',
+        points: '- schnell\n2. kostenlos',
+        keywords: 'audio konverter, mp3; wav',
+        cta: 'Jetzt testen',
+        variants: 3,
+      }),
+    ).prompt!
+    expect(out).toContain('Die ersten zwei Zeilen müssen zum Weiterlesen bewegen')
+    expect(out).toContain('# Zielgruppe\nPodcaster')
+    expect(out).toContain('- schnell\n- kostenlos')
+    expect(out).toContain('Haupt-Keyword: audio konverter\nWeitere Keywords: mp3, wav')
+    expect(out).toContain('Der Text führt zu dieser Handlung: Jetzt testen')
+    expect(out).toContain('Liefere 3 deutlich unterschiedliche Fassungen')
+  })
+
+  it('übersetzt bekannte Auswahlwerte für einen englischen Prompt, eigene bleiben stehen', () => {
+    const out = c.build(
+      values('text-writing', {
+        topic: 'Launch',
+        promptLanguage: 'English',
+        textType: 'Analyse',
+        tone: ['kritisch', 'trocken'],
+        language: 'English (UK)',
+      }),
+    ).prompt!
+    expect(out).toMatch(/^# Role\nYou are an experienced specialist in the format “analysis”\./)
+    expect(out).toContain('Tone: critical, trocken')
+    expect(out).toContain('Open with the key finding.')
+    expect(out).toContain('Language of the text: English (UK)')
+    expect(out).toContain('- Do not invent facts, figures, quotes or sources')
+    expect(out).not.toMatch(/Rolle|Aufgabe|Länge/)
+  })
+
+  it('kommt mit eigener Textart und leeren Listen zurecht', () => {
+    const out = c.build(
+      values('text-writing', {
+        topic: 'x',
+        textType: 'Grusskarte',
+        role: 'Werbetexterin',
+        tone: [],
+        elements: [],
+        quality: [],
+        address: '',
+        length: '',
+        language: '',
+      }),
+    ).prompt!
+    expect(out).toContain('Du bist Werbetexterin.')
+    expect(out).toContain('Textart: Grusskarte')
+    for (const heading of ['Ton und Stil', 'Form und Aufbau', 'Qualitätsregeln', 'Umfang'])
+      expect(out).not.toContain(`# ${heading}`)
+  })
+
+  it('jede angebotene Textart hat eine Formregel in beiden Sprachen', () => {
+    const field = c.fields.find((f) => f.id === 'textType')
+    if (field?.type !== 'combo') throw new Error('Feld textType fehlt')
+    for (const option of field.options) {
+      const german = c.build(values('text-writing', { topic: 'x', textType: option })).prompt!
+      const english = c.build(
+        values('text-writing', { topic: 'x', textType: option, promptLanguage: 'English' }),
+      ).prompt!
+      expect(german, option).toContain('# Form und Aufbau')
+      expect(english, option).toContain('# Form and structure')
+    }
   })
 })
