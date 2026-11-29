@@ -16,6 +16,7 @@ Privates Power-User-Studio zum Bauen von Prompts. Nicht öffentlich, kein SEO, k
 | Stock & KI-Foto      | Prompt, Negative Prompt     | Batch-Modus (5 Varianten), Stock-Seller (Titel + 25 Keywords, nur Turbo) |
 | Video & Motion       | Prompt, Negative Prompt     | Start-/End-Frame-Logik, Bewegungsintensität                              |
 | Musik & Songwriting  | Style-Prompt, Lyrics, Titel | Lyrics-Gerüst mit Suno-Metatags, Zeichenzähler 200/1000                  |
+| Sprache & Voiceover  | Stimm-Anweisung, Sprechtext | Text zu Sprache: Pausen/Betonung je Zieldienst (ElevenLabs, SSML, …)     |
 | Coding & Architektur | Auftrag (XML)               | `<auftrag>`, `<kontext>`, `<anforderungen>`, …                           |
 | Texte & Content      | Prompt                      | Textart, Ton, Länge, Bausteine, SEO; Formregeln je Textart, DE/EN        |
 | Universal & Meta     | Prompt                      | Rohe Idee → strukturierter Prompt                                        |
