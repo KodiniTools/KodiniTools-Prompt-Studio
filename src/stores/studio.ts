@@ -149,6 +149,17 @@ export const useStudioStore = defineStore('studio', () => {
     selectedByCategory[category.value.id] = 'instant'
   }
 
+  /** Übernimmt die Felder einer Vorlage; nicht genannte Felder bleiben unverändert. */
+  function applyTemplate(patch: Values): void {
+    const known = new Set(category.value.fields.map((f) => f.id))
+    const next: Values = { ...values.value }
+    for (const [key, value] of Object.entries(patch)) {
+      if (known.has(key)) next[key] = JSON.parse(JSON.stringify(value)) as FieldValue
+    }
+    valuesByCategory[category.value.id] = next
+    selectedByCategory[category.value.id] = 'instant'
+  }
+
   function resetCategory(): void {
     valuesByCategory[category.value.id] = defaultValues(category.value)
     turboByCategory[category.value.id] = undefined
@@ -303,6 +314,7 @@ export const useStudioStore = defineStore('studio', () => {
     selectCategory,
     setValue,
     applyValues,
+    applyTemplate,
     resetCategory,
     selectVariant,
     insertBlock,

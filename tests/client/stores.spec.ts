@@ -149,6 +149,23 @@ describe('studio', () => {
     expect(studio.activeKey).toBe('instant')
   })
 
+  it('Vorlage: setzt nur ihre Felder, lässt andere stehen und ignoriert unbekannte', () => {
+    const studio = useStudioStore()
+    studio.selectCategory('suno-music')
+    studio.setValue('title', 'Mein Song')
+    studio.setValue('language', 'Deutsch')
+    const patch = { genres: ['House'], bpm: 124, gibtEsNicht: 'x' }
+    studio.applyTemplate(patch)
+    expect(studio.values.genres).toEqual(['House'])
+    expect(studio.values.bpm).toBe(124)
+    expect(studio.values.title).toBe('Mein Song')
+    expect(studio.values.language).toBe('Deutsch')
+    expect('gibtEsNicht' in studio.values).toBe(false)
+    // Kopie, keine geteilte Referenz mit der Vorlage
+    ;(studio.values.genres as string[]).push('Techno')
+    expect(patch.genres).toEqual(['House'])
+  })
+
   it('fügt Bausteine nur in ein fokussiertes Textfeld ein', () => {
     mockFetch(() => ({ body: emptyStore() }))
     const studio = useStudioStore()
