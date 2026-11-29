@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { categories, getCategory, validateCategory } from '../../src/categories'
 import { defaultValues, makeBrief, resolveLimit } from '../../src/categories/helpers'
+import { cleanForSpeech, parsePronunciations } from '../../src/categories/text-to-speech'
 import type { CategoryDef, Values } from '../../src/types'
 
 function cat(id: string): CategoryDef {
@@ -19,6 +20,7 @@ describe('Registry', () => {
       'stock-photo',
       'video-motion',
       'suno-music',
+      'text-to-speech',
       'coding-xml',
       'text-writing',
       'universal',
@@ -300,5 +302,132 @@ describe('Texte & Content', () => {
       expect(german, option).toContain('# Form und Aufbau')
       expect(english, option).toContain('# Form and structure')
     }
+  })
+})
+
+describe('Sprache & Voiceover', () => {
+  const c = cat('text-to-speech')
+  const text =
+    '# Titel\n\nErster **wichtiger** Absatz mit KodiniTools.\n- Punkt eins\n\nZweiter Absatz & Schluss.'
+
+  it('bleibt leer ohne Text', () => {
+    expect(c.build(values('text-to-speech'))).toEqual({ prompt: '', script: '' })
+  })
+
+  it('bereinigt Markdown und trennt Absätze', () => {
+    expect(cleanForSpeech(text)).toEqual([
+      'Titel',
+      'Erster wichtiger Absatz mit KodiniTools. Punkt eins',
+      'Zweiter Absatz & Schluss.',
+    ])
+    expect(cleanForSpeech('  \n\n ')).toEqual([])
+  })
+
+  it('liest Aussprache-Zeilen in mehreren Schreibweisen', () => {
+    expect(parsePronunciations('A = a\nB → b\n- C: c\nohne Trenner\n= leer')).toEqual([
+      { word: 'A', say: 'a' },
+      { word: 'B', say: 'b' },
+      { word: 'C', say: 'c' },
+    ])
+  })
+
+  it('schreibt die Stimm-Anweisung englisch mit allen gesetzten Parametern', () => {
+    const out = c.build(
+      values('text-to-speech', {
+        text,
+        emphasis: 'wichtiger',
+        pronunciation: 'KodiniTools = Kodini Tuhls',
+        accent: 'Wien',
+        duration: '30 Sekunden',
+        pace: 2,
+      }),
+    )
+    expect(out.prompt).toMatch(/^Voice: female, middle-aged; warm, clear\n/)
+    expect(out.prompt).toContain('Use case: explainer video voiceover')
+    expect(out.prompt).toContain('Tone: calm, friendly')
+    expect(out.prompt).toContain('Pacing: slow and deliberate')
+    expect(out.prompt).toContain('Language: German, accent: Wien')
+    expect(out.prompt).toContain('Stress these words: wichtiger.')
+    expect(out.prompt).not.toContain('Kodini Tuhls') // steht bereits im Sprechtext
+    expect(out.prompt).toContain('Target length: 30 Sekunden')
+    expect(out.prompt).not.toContain('Avoid:')
+  })
+
+  it('ElevenLabs v3: Ton-Tag, [pause], ersetzte Aussprache und Betonung in Grossbuchstaben', () => {
+    const out = c.build(
+      values('text-to-speech', {
+        text,
+        emphasis: 'wichtiger',
+        pronunciation: 'KodiniTools = Kodini Tuhls',
+      }),
+    )
+    expect(out.script).toBe(
+      '[calm] Titel\n\n[pause]\n\nErster WICHTIGER Absatz mit Kodini Tuhls. Punkt eins\n\n[pause]\n\nZweiter Absatz & Schluss.',
+    )
+  })
+
+  it('ElevenLabs v2 nutzt break-Tags, ohne Pausen bleiben nur Leerzeilen', () => {
+    const target = 'ElevenLabs v2 / Multilingual'
+    expect(c.build(values('text-to-speech', { text, target })).script).toContain(
+      'Titel <break time="0.8s" />\n\nErster',
+    )
+    const plain = c.build(values('text-to-speech', { text, target, pauses: false })).script!
+    expect(plain).not.toContain('<break')
+    expect(plain.split('\n\n')).toHaveLength(3)
+  })
+
+  it('SSML ist wohlgeformt, maskiert Sonderzeichen und verschachtelt sub in emphasis', () => {
+    const out = c.build(
+      values('text-to-speech', {
+        text: 'A & B < C mit KodiniTools.\n\nEnde "hier".',
+        target: 'SSML (Azure, Google Cloud, Polly)',
+        emphasis: 'kodinitools',
+        pronunciation: 'KodiniTools = Kodini "Tuhls"',
+        pace: 4,
+      }),
+    )
+    expect(out.script).toBe(
+      [
+        '<speak>',
+        '<prosody rate="fast">',
+        '<p>A &amp; B &lt; C mit <emphasis level="moderate"><sub alias="Kodini &quot;Tuhls&quot;">KodiniTools</sub></emphasis>.</p>',
+        '<break time="700ms"/>',
+        '<p>Ende &quot;hier&quot;.</p>',
+        '</prosody>',
+        '</speak>',
+      ].join('\n'),
+    )
+    expect(out.prompt).not.toContain('Pronunciation:')
+  })
+
+  it('reiner Text: keine Markierungen, Betonung nur in der Anweisung, Teilwörter bleiben', () => {
+    const out = c.build(
+      values('text-to-speech', {
+        text: 'Der Ton und die Tonne.',
+        target: 'OpenAI TTS (Instructions)',
+        emphasis: 'Ton',
+        pronunciation: 'Ton = Tohn',
+      }),
+    )
+    expect(out.script).toBe('Der Tohn und die Tonne.')
+    expect(out.prompt).toContain('Stress these words: Ton.')
+  })
+
+  it('kommt mit Sonderzeichen in Betonungswörtern und leeren Listen zurecht', () => {
+    const out = c.build(
+      values('text-to-speech', {
+        text: 'C++ (neu) ist da.',
+        emphasis: 'C++, (neu), ',
+        tone: [],
+        timbre: [],
+        gender: '',
+        age: '',
+        pace: 99,
+      }),
+    )
+    expect(out.script).toBe('C++ (NEU) ist da.')
+    expect(out.prompt).not.toContain('Voice:')
+    expect(out.prompt).not.toContain('Tone:')
+    expect(out.prompt).toContain('Pacing: very fast')
   })
 })
