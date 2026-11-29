@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { notify } from '../lib/notice'
 import { useStudioStore } from '../stores/studio'
 import type { FieldDef, Section } from '../types'
 import ComboInput from './ComboInput.vue'
@@ -7,6 +8,7 @@ import SectionsEditor from './SectionsEditor.vue'
 
 const studio = useStudioStore()
 const customChip = ref<Record<string, string>>({})
+const expanded = ref<Record<string, boolean>>({})
 
 function text(field: FieldDef): string {
   const v = studio.values[field.id]
@@ -48,14 +50,73 @@ function addCustomChip(field: FieldDef): void {
 }
 
 /** Vorgegebene Optionen plus eigene, bereits gewählte Werte. */
-function chipOptions(field: FieldDef & { type: 'chips' }): string[] {
+function allChipOptions(field: FieldDef & { type: 'chips' }): string[] {
   const extra = chips(field).filter((c) => !field.options.includes(c))
   return [...field.options, ...extra]
 }
+
+function isCollapsed(field: FieldDef & { type: 'chips' }): boolean {
+  return (
+    field.collapse !== undefined &&
+    field.options.length > field.collapse &&
+    expanded.value[`${studio.category.id}:${field.id}`] !== true
+  )
+}
+
+/** Eingeklappt: die ersten Optionen und alles Gewählte, in der Reihenfolge der Liste. */
+function chipOptions(field: FieldDef & { type: 'chips' }): string[] {
+  const all = allChipOptions(field)
+  if (!isCollapsed(field)) return all
+  const selected = new Set(chips(field))
+  const limit = field.collapse ?? all.length
+  return all.filter((option, index) => index < limit || selected.has(option))
+}
+
+function hiddenChipCount(field: FieldDef & { type: 'chips' }): number {
+  return allChipOptions(field).length - chipOptions(field).length
+}
+
+function toggleExpanded(field: FieldDef): void {
+  const key = `${studio.category.id}:${field.id}`
+  expanded.value[key] = expanded.value[key] !== true
+}
+
+function onTemplate(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  const template = studio.category.templates?.[Number(select.value)]
+  select.value = ''
+  if (!template) return
+  studio.applyTemplate(template.values)
+  notify(`Vorlage „${template.label}“ übernommen`)
+}
+
+/** Vorlagen nach Gruppe, in der Reihenfolge der Definition. */
+const templateGroups = computed(() => {
+  const groups = new Map<string, Array<{ index: number; label: string }>>()
+  for (const [index, template] of (studio.category.templates ?? []).entries()) {
+    const entries = groups.get(template.group) ?? []
+    entries.push({ index, label: template.label })
+    groups.set(template.group, entries)
+  }
+  return [...groups.entries()].map(([label, entries]) => ({ label, entries }))
+})
 </script>
 
 <template>
   <div class="grid grid-cols-2 gap-x-3 gap-y-3">
+    <div v-if="templateGroups.length > 0" class="col-span-2">
+      <label class="label" for="category-template">
+        {{ studio.category.templateLabel ?? 'Vorlage' }}
+      </label>
+      <select id="category-template" class="field" @change="onTemplate">
+        <option value="">Auswählen und Felder passend füllen …</option>
+        <optgroup v-for="group in templateGroups" :key="group.label" :label="group.label">
+          <option v-for="entry in group.entries" :key="entry.index" :value="entry.index">
+            {{ entry.label }}
+          </option>
+        </optgroup>
+      </select>
+    </div>
     <div
       v-for="field in studio.category.fields"
       :key="`${studio.category.id}:${field.id}`"
@@ -127,6 +188,15 @@ function chipOptions(field: FieldDef & { type: 'chips' }): string[] {
               @click="toggleChip(field, option)"
             >
               {{ option }}
+            </button>
+            <button
+              v-if="field.collapse !== undefined && field.options.length > field.collapse"
+              type="button"
+              class="chip !border-dashed"
+              :aria-expanded="!isCollapsed(field)"
+              @click="toggleExpanded(field)"
+            >
+              {{ isCollapsed(field) ? `+ ${hiddenChipCount(field)} weitere` : 'weniger' }}
             </button>
             <input
               :id="`f-${field.id}`"

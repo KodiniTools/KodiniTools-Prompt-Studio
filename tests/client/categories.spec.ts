@@ -431,3 +431,65 @@ describe('Sprache & Voiceover', () => {
     expect(out.prompt).toContain('Pacing: very fast')
   })
 })
+
+describe('Musik: Genre-Vorlagen', () => {
+  const c = cat('suno-music')
+  const field = (id: string) => {
+    const f = c.fields.find((x) => x.id === id)
+    if (!f || (f.type !== 'chips' && f.type !== 'combo')) throw new Error(`Feld ${id} fehlt`)
+    return f
+  }
+
+  it('bietet die gewünschten Genres an, jedes genau einmal', () => {
+    const genres = field('genres').options
+    for (const wanted of ['House', 'Techno', 'Reggae', 'Indie Rock', 'Indie Pop', 'Classic Rock'])
+      expect(genres).toContain(wanted)
+    expect(new Set(genres).size).toBe(genres.length)
+    expect(c.templates!.length).toBeGreaterThanOrEqual(50)
+    expect(new Set(c.templates!.map((t) => t.label)).size).toBe(c.templates!.length)
+  })
+
+  it('jede Vorlage nutzt nur bekannte Felder, Optionen und ein Tempo im Reglerbereich', () => {
+    const bpm = c.fields.find((f) => f.id === 'bpm')
+    if (bpm?.type !== 'slider') throw new Error('Feld bpm fehlt')
+    const ids = new Set(c.fields.map((f) => f.id))
+    for (const t of c.templates!) {
+      for (const key of Object.keys(t.values)) expect(ids.has(key), `${t.label}: ${key}`).toBe(true)
+      for (const id of ['genres', 'instruments', 'traits', 'emotions']) {
+        const chosen = t.values[id] as string[]
+        expect(chosen.length, `${t.label}: ${id}`).toBeGreaterThan(0)
+        for (const value of chosen)
+          expect(field(id).options, `${t.label}: ${value}`).toContain(value)
+      }
+      expect(field('vocals').options).toContain(t.values.vocals)
+      expect(field('production').options).toContain(t.values.production)
+      const tempo = t.values.bpm as number
+      expect(tempo).toBeGreaterThanOrEqual(bpm.min)
+      expect(tempo).toBeLessThanOrEqual(bpm.max)
+      expect((tempo - bpm.min) % bpm.step, `${t.label}: BPM-Raster`).toBe(0)
+    }
+  })
+
+  it('eine Vorlage ergibt einen stimmigen Style-Prompt innerhalb des Limits', () => {
+    const style = c.outputs.find((o) => o.key === 'style')!
+    for (const t of c.templates!) {
+      const v = values('suno-music', t.values)
+      const out = c.build(v).style!
+      expect(out.startsWith(`${t.label}, ${String(t.values.bpm)} BPM`), t.label).toBe(true)
+      expect(out.length, t.label).toBeLessThanOrEqual(resolveLimit(style, v)!)
+      expect(out, t.label).not.toMatch(/,\s*,/)
+    }
+    const house = c.templates!.find((t) => t.label === 'House')!
+    const out = c.build(values('suno-music', house.values)).style!
+    expect(out).toContain('four-on-the-floor kick')
+    expect(out).not.toContain('electric guitar')
+  })
+
+  it('bisherige Auswahlwerte bleiben erhalten', () => {
+    expect(field('instruments').options).toEqual(
+      expect.arrayContaining(['saz', 'tamburica', 'Hammond organ', 'synth pads']),
+    )
+    expect(field('vocals').options).toContain('male and female duet')
+    expect(field('production').options).toContain('70s vintage tape sound')
+  })
+})

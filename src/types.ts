@@ -31,6 +31,8 @@ export interface ChipsField extends BaseField {
   type: 'chips'
   options: readonly string[]
   default?: readonly string[]
+  /** Zeigt zuerst nur so viele Optionen (plus die gewählten); der Rest klappt auf. */
+  collapse?: number
 }
 
 export interface SliderField extends BaseField {
@@ -76,6 +78,14 @@ export interface Variant {
   outputs: Outputs
 }
 
+/** Eingebaute Vorlage: setzt mehrere Felder auf einmal, alle anderen bleiben, wie sie sind. */
+export interface CategoryTemplate {
+  label: string
+  /** Überschrift in der Auswahlliste. */
+  group: string
+  values: Values
+}
+
 export interface CategoryDef {
   id: string
   label: string
@@ -89,6 +99,10 @@ export interface CategoryDef {
   build: (values: Values) => Outputs
   /** Optionaler deterministischer Batch (mehrere Varianten aus einer Grundidee). */
   batch?: (values: Values) => Variant[]
+  /** Eingebaute Vorlagen, z. B. ein Genre mit passenden Instrumenten. */
+  templates?: readonly CategoryTemplate[]
+  /** Beschriftung der Vorlagen-Auswahl. */
+  templateLabel?: string
   /** Schaltet die Option „Titel + 25 Keywords“ im Turbo-Modus frei. */
   stockSeller?: boolean
   ai: {
