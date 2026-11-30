@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { SavedPrompt } from '../../shared/schema'
 import { categories } from '../../src/categories'
 import {
+  buildCsv,
   buildExport,
   buildRtf,
   buildTxt,
+  csvField,
   escapeRtf,
   exportFileName,
   toExportEntry,
@@ -127,5 +129,34 @@ describe('buildExport und Dateiname', () => {
     expect(exportFileName('favoriten', 'rtf', new Date(2026, 10, 8))).toBe(
       'prompt-studio-favoriten-2026-11-08.rtf',
     )
+  })
+})
+
+describe('buildCsv', () => {
+  it('maskiert Felder nur bei Trenner, Quote oder Umbruch', () => {
+    expect(csvField('einfach')).toBe('einfach')
+    expect(csvField('a;b')).toBe('"a;b"')
+    expect(csvField('er sagte "hi"')).toBe('"er sagte ""hi"""')
+    expect(csvField('zwei\nZeilen')).toBe('"zwei\nZeilen"')
+  })
+
+  it('schreibt Kopfzeile, Nr und eine Spalte je Ausgabe-Label', () => {
+    const entries = [
+      toExportEntry(saved({ title: 'Erster', outputs: { [firstKey]: 'Prompt; A' } }), fixedDate),
+      toExportEntry(saved({ outputs: { [firstKey]: 'Prompt B', extra: 'Zusatz' } }), fixedDate),
+    ]
+    const lines = buildCsv(entries).split('\r\n')
+    const firstLabel = category.outputs[0]!.label
+    expect(lines[0]).toBe(`Nr;Kategorie;Quelle;Datum;Titel;${firstLabel};extra`)
+    expect(lines[1]).toBe(`1;${category.label};Sofort;DATUM;Erster;"Prompt; A";`)
+    expect(lines[2]).toBe(`2;${category.label};Sofort;DATUM;;Prompt B;Zusatz`)
+    expect(lines[3]).toBe('')
+  })
+
+  it('stellt der CSV-Datei ein BOM voran und setzt den CSV-Typ', () => {
+    const csv = buildExport([saved()], 'csv')
+    expect(csv.content.charCodeAt(0)).toBe(0xfeff)
+    expect(csv.mime).toBe('text/csv;charset=utf-8')
+    expect(csv.content).toContain('Umlaut ä')
   })
 })
