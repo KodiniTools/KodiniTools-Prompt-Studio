@@ -7,11 +7,14 @@
  *   eine TXT-Datei nicht speichern.
  * - RTF: öffnet in Word, LibreOffice und WordPad mit Schriftgrösse 12 und einem
  *   echten Seitenumbruch nach jedem Prompt.
+ * - CSV: eine Zeile pro Prompt, Semikolon als Trenner (Excel in DE/CH), UTF-8 mit
+ *   BOM, CRLF, Quoting nach RFC 4180. Spalten: Nr, Kategorie, Quelle, Datum, Titel
+ *   und danach jede Ausgabe (z. B. Prompt, Negative Prompt) als eigene Spalte.
  */
 import type { SavedPrompt } from '../../shared/schema'
 import { getCategory } from '../categories'
 
-export type ExportFormat = 'txt' | 'rtf'
+export type ExportFormat = 'txt' | 'rtf' | 'csv'
 
 /** Ein Prompt in darstellbarer Form, unabhängig vom Dateiformat. */
 export interface ExportEntry {
@@ -134,15 +137,54 @@ export function buildRtf(entries: readonly ExportEntry[]): string {
   return `${head}${pages.join('\n\\page\n')}\n}\n`
 }
 
+/** Maskiert ein CSV-Feld: Anf\u00FChrungszeichen nur, wenn Trenner, Quote oder Umbruch vorkommen. */
+export function csvField(text: string): string {
+  return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+const CSV_FIXED = ['Nr', 'Kategorie', 'Quelle', 'Datum', 'Titel'] as const
+
+/**
+ * Baut die CSV-Tabelle. Die Ausgabe-Spalten sind die Vereinigung aller
+ * Ausgabe-Labels in der Reihenfolge ihres ersten Auftretens, damit Listen aus
+ * mehreren Kategorien in einer Datei landen k\u00F6nnen.
+ */
+export function buildCsv(entries: readonly ExportEntry[]): string {
+  const labels: string[] = []
+  for (const entry of entries) {
+    for (const part of entry.parts) if (!labels.includes(part.label)) labels.push(part.label)
+  }
+  const rows = [[...CSV_FIXED, ...labels]]
+  entries.forEach((entry, index) => {
+    const [categoryLabel = '', source = '', date = ''] = entry.heading.split(' \u00B7 ')
+    const byLabel = new Map(entry.parts.map((p) => [p.label, p.text]))
+    rows.push([
+      String(index + 1),
+      categoryLabel,
+      source,
+      date,
+      entry.title,
+      ...labels.map((label) => byLabel.get(label) ?? ''),
+    ])
+  })
+  return rows.map((row) => row.map(csvField).join(';')).join('\r\n') + '\r\n'
+}
+
 export function buildExport(
   saved: readonly SavedPrompt[],
   format: ExportFormat,
 ): { content: string; mime: string } {
   const entries = saved.map((entry) => toExportEntry(entry))
-  return format === 'rtf'
-    ? { content: buildRtf(entries), mime: 'application/rtf' }
-    : // BOM: Windows-Editoren und Word erkennen so UTF-8 (Umlaute).
-      { content: `\uFEFF${buildTxt(entries)}`, mime: 'text/plain;charset=utf-8' }
+  switch (format) {
+    case 'rtf':
+      return { content: buildRtf(entries), mime: 'application/rtf' }
+    case 'csv':
+      // BOM: Excel erkennt so UTF-8 (Umlaute) und nimmt das Semikolon als Trenner.
+      return { content: `\uFEFF${buildCsv(entries)}`, mime: 'text/csv;charset=utf-8' }
+    case 'txt':
+      // BOM: Windows-Editoren und Word erkennen so UTF-8 (Umlaute).
+      return { content: `\uFEFF${buildTxt(entries)}`, mime: 'text/plain;charset=utf-8' }
+  }
 }
 
 export function exportFileName(scope: string, format: ExportFormat, now = new Date()): string {

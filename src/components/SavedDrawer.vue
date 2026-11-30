@@ -132,6 +132,14 @@ function clearHistory(): void {
       >
         Word (RTF)
       </button>
+      <button
+        type="button"
+        class="btn"
+        title="Tabelle für Excel/LibreOffice: eine Zeile pro Prompt, Spalten für Titel, Prompt und Negative Prompt."
+        @click="download('csv')"
+      >
+        CSV (Excel)
+      </button>
     </div>
 
     <ul class="scroll flex-1 space-y-2 px-4 pb-4">
