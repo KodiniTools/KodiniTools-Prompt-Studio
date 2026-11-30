@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { MAX_VARIANTS } from '../../shared/defaults'
 import { notify } from '../lib/notice'
 import { copyText } from '../lib/text'
+import { sendResultMessage, sendToTextEditor } from '../lib/textEditor'
 import { useLibraryStore } from '../stores/library'
 import { useStudioStore } from '../stores/studio'
 import OutputCard from './OutputCard.vue'
@@ -26,6 +27,13 @@ function onCopied(): void {
 function toggleFavorite(): void {
   if (!studio.hasContent) return
   notify(library.toggleFavorite(studio.snapshot()) ? 'Als Favorit gespeichert' : 'Favorit entfernt')
+}
+
+/** Übergibt den aktiven Prompt an den Text-Editor (KI-Panel), siehe lib/textEditor.ts. */
+function sendToEditor(): void {
+  if (!studio.hasContent) return
+  const result = sendToTextEditor(studio.primaryText, studio.snapshot().title)
+  notify(sendResultMessage(result), result === 'blocked' ? 4000 : undefined)
 }
 
 async function copyKeywords(): Promise<void> {
@@ -126,6 +134,15 @@ async function copyKeywords(): Promise<void> {
         @click="toggleFavorite"
       >
         {{ isFavorite ? '★ Favorit' : '☆ Favorit' }}
+      </button>
+      <button
+        type="button"
+        class="btn"
+        :disabled="!studio.hasContent"
+        title="Prompt im Text-Editor (KI) als Anweisung öffnen"
+        @click="sendToEditor"
+      >
+        An Texteditor-KI
       </button>
     </div>
 

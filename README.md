@@ -8,6 +8,10 @@ Privates Power-User-Studio zum Bauen von Prompts. Nicht öffentlich, kein SEO, k
 - **Persistenz:** Presets, Bausteine, Favoriten und Verlauf liegen in `data/store.json` auf dem
   Server, mit automatischen Backups sowie Export und Import.
 - **Passwortschutz:** Basic Auth im Node-Server selbst. Ohne `AUTH_PASSWORD` startet er nicht.
+- **An Texteditor-KI:** Der aktive oder ein gespeicherter Prompt wird über den gemeinsamen
+  `localStorage` (gleiche Domain) an den KodiniTools Text-Editor übergeben, der ihn in seinem
+  KI-Panel als Anweisung öffnet. Ziel-URL: `VITE_TEXTEDITOR_URL` (Standard `/texteditor-ki/app`),
+  Details in `src/lib/textEditor.ts`.
 
 ## Kategorien
 

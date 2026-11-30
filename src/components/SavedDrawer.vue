@@ -5,6 +5,7 @@ import { getCategory } from '../categories'
 import { buildExport, downloadFile, exportFileName, type ExportFormat } from '../lib/export'
 import { notify } from '../lib/notice'
 import { copyText, formatDate } from '../lib/text'
+import { sendResultMessage, sendToTextEditor } from '../lib/textEditor'
 import { useLibraryStore } from '../stores/library'
 import { useStudioStore } from '../stores/studio'
 
@@ -38,6 +39,12 @@ function mainText(entry: SavedPrompt): string {
 
 async function copy(entry: SavedPrompt): Promise<void> {
   if (await copyText(mainText(entry))) notify('Kopiert')
+}
+
+/** Übergibt einen gespeicherten Prompt an den Text-Editor (KI-Panel). */
+function sendToEditor(entry: SavedPrompt): void {
+  const result = sendToTextEditor(mainText(entry), entry.title)
+  notify(sendResultMessage(result), result === 'blocked' ? 4000 : undefined)
 }
 
 /** Lädt alle Einträge der aktuellen Liste herunter (bei aktiver Suche nur die Treffer). */
@@ -144,6 +151,14 @@ function clearHistory(): void {
             Laden
           </button>
           <button type="button" class="btn" @click="copy(entry)">Kopieren</button>
+          <button
+            type="button"
+            class="btn"
+            title="Prompt im Text-Editor (KI) als Anweisung öffnen"
+            @click="sendToEditor(entry)"
+          >
+            An Texteditor-KI
+          </button>
           <button
             v-if="tab === 'favorites'"
             type="button"
