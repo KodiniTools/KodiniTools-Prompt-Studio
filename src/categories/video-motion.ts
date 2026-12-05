@@ -3,6 +3,23 @@ import { commaJoin, num, sentence, str } from './helpers'
 
 const INTENSITY = ['very subtle', 'gentle', 'moderate', 'dynamic', 'intense'] as const
 
+/** Modelle aus dem Video-Test der Bildergalerie (fal.ai, Bild-zu-Video). */
+const GALLERY_TOOLS = [
+  'LTX-2.5 (Bildergalerie)',
+  'LTX-2.3 (Bildergalerie)',
+  'Wan 2.2 (Bildergalerie)',
+]
+
+/** Prompt-Feld der Bildergalerie nimmt höchstens so viele Zeichen (VIDEO_PROMPT_MAX_LENGTH). */
+const GALLERY_PROMPT_LIMIT = 1500
+
+/** LTX- oder Wan-Modell der Bildergalerie, sonst null (Kling, Runway, ComfyUI, eigene Werte). */
+export function galleryModel(tool: string): 'ltx' | 'wan' | null {
+  if (/^\s*ltx/i.test(tool)) return 'ltx'
+  if (/^\s*wan/i.test(tool)) return 'wan'
+  return null
+}
+
 function intensityWord(level: number): string {
   return INTENSITY[Math.min(INTENSITY.length, Math.max(1, Math.round(level))) - 1] ?? 'moderate'
 }
@@ -10,7 +27,7 @@ function intensityWord(level: number): string {
 const category: CategoryDef = {
   id: 'video-motion',
   label: 'Video & Motion',
-  description: 'Kling AI, Runway, ComfyUI',
+  description: 'Kling AI, Runway, ComfyUI, LTX, Wan',
   order: 20,
   fields: [
     {
@@ -19,7 +36,8 @@ const category: CategoryDef = {
       label: 'Zieltool',
       half: true,
       default: 'Kling AI',
-      options: ['Kling AI', 'Runway', 'ComfyUI'],
+      options: ['Kling AI', 'Runway', 'ComfyUI', ...GALLERY_TOOLS],
+      hint: 'LTX und Wan: Prompt für „Video erstellen (Test)“ in der Bildergalerie.',
     },
     {
       id: 'duration',
@@ -27,7 +45,8 @@ const category: CategoryDef = {
       label: 'Dauer',
       half: true,
       default: '5 seconds',
-      options: ['5 seconds', '10 seconds'],
+      options: ['5 seconds', '6 seconds', '8 seconds', '10 seconds'],
+      hint: 'Bei LTX/Wan stellst du die Länge in der Bildergalerie ein, nicht im Prompt.',
     },
     {
       id: 'subject',
@@ -122,15 +141,28 @@ const category: CategoryDef = {
       placeholder: 'Was zeigt das letzte Bild? Leer lassen = offen.',
     },
     {
+      id: 'audio',
+      type: 'textarea',
+      label: 'Ton (nur LTX mit Ton)',
+      rows: 2,
+      placeholder: 'z. B. gentle waves, distant seagulls, soft wind',
+    },
+    {
       id: 'negative',
       type: 'textarea',
       label: 'Negative Prompt',
       rows: 2,
+      hint: 'LTX kennt keinen Negative Prompt; die Bildergalerie sendet ihn nicht mit.',
       default: 'morphing, flickering, warped faces, extra limbs, jitter, text, watermark',
     },
   ],
   outputs: [
-    { key: 'prompt', label: 'Prompt', primary: true },
+    {
+      key: 'prompt',
+      label: 'Prompt',
+      primary: true,
+      limit: (values) => (galleryModel(str(values, 'tool')) ? GALLERY_PROMPT_LIMIT : undefined),
+    },
     { key: 'negative', label: 'Negative Prompt' },
   ],
   build: (values) => {
@@ -157,6 +189,24 @@ const category: CategoryDef = {
 
     const look = sentence(commaJoin([str(values, 'lighting'), str(values, 'style')]))
     const duration = str(values, 'duration')
+    const model = galleryModel(str(values, 'tool'))
+
+    if (model) {
+      // Bild-zu-Video in der Bildergalerie: ein fliessender Absatz, Hauptaktion zuerst,
+      // Länge kommt aus der Bildergalerie, Ton nur bei LTX, Negative Prompt nur bei Wan.
+      const motion =
+        camera && camera !== 'static shot'
+          ? sentence(`The camera performs a ${camera} with ${intensity} motion`)
+          : sentence(`Static camera, ${intensity} motion within the frame`)
+      const audio = model === 'ltx' ? str(values, 'audio') : ''
+      const prompt =
+        scene === ''
+          ? ''
+          : [scene, motion, frames, look, audio && sentence(`Audio: ${audio}`)]
+              .filter(Boolean)
+              .join(' ')
+      return { prompt, negative: model === 'wan' ? str(values, 'negative') : '' }
+    }
 
     const prompt =
       scene === ''
@@ -174,6 +224,9 @@ const category: CategoryDef = {
       'Use precise film language (dolly, pan, tilt, tracking, rack focus). Describe motion as it unfolds over time. One action per clip.',
       'Respect start and end frame descriptions exactly when given, and describe how the shot travels between them.',
       'Adapt phrasing to the target tool named in the parameters. The negative prompt is a comma-separated list.',
+      'If the target tool is LTX (LTX-2.5 or LTX-2.3) or Wan 2.2 (marked "Bildergalerie"), the prompt animates an existing still image (image-to-video): describe how the image comes to life, not a new scene, and do not mention duration (it is set in the gallery). Keep the prompt under 1500 characters.',
+      'LTX: one flowing paragraph of about 4 to 8 sentences in chronological order, starting with the main action, then specific movements and gestures, background and environment, camera angle and movement, lighting and colors. Be literal and precise like a cinematographer. If a sound description is given, end with one sentence describing the audio. Return an empty negative prompt (LTX does not use one).',
+      'Wan 2.2: about 80 to 120 words following subject, scene, motion, camera, aesthetic, stylization. Name camera moves explicitly (push in, pull back, pan, orbit, tracking) and lighting setups. Keep motion physically plausible. Provide a concise negative prompt; ignore any sound description.',
     ].join('\n'),
   },
 }
