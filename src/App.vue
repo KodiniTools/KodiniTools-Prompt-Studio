@@ -5,10 +5,11 @@ import FieldForm from './components/FieldForm.vue'
 import LibraryPanel from './components/LibraryPanel.vue'
 import PreviewPane from './components/PreviewPane.vue'
 import SavedDrawer from './components/SavedDrawer.vue'
+import { takeGalleryHandoff } from './lib/galleryHandoff'
 import { notice, notify } from './lib/notice'
 import { copyText } from './lib/text'
 import { useLibraryStore } from './stores/library'
-import { useStudioStore } from './stores/studio'
+import { useStudioStore, VIDEO_CATEGORY } from './stores/studio'
 
 const studio = useStudioStore()
 const library = useLibraryStore()
@@ -79,6 +80,14 @@ function onBeforeUnload(): void {
 }
 
 onMounted(async () => {
+  const handoff = takeGalleryHandoff()
+  if (handoff) {
+    studio.applyGalleryHandoff(handoff)
+    notify(
+      'Bild aus der Bildergalerie übernommen – Bewegung ergänzen, dann „Mit Claude verfeinern“',
+      4500,
+    )
+  }
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('beforeunload', onBeforeUnload)
   await Promise.all([library.load(), studio.loadStatus()])
@@ -156,6 +165,30 @@ onBeforeUnmount(() => {
               Zurücksetzen
             </button>
           </div>
+          <figure
+            v-if="studio.referenceImage && studio.categoryId === VIDEO_CATEGORY"
+            class="border-line bg-panel flex items-center gap-3 rounded-md border p-2"
+            data-testid="reference-image"
+          >
+            <img
+              :src="`data:${studio.referenceImage.mediaType};base64,${studio.referenceImage.data}`"
+              :alt="studio.referenceImage.name"
+              class="h-16 w-24 shrink-0 rounded object-cover"
+            />
+            <figcaption class="min-w-0 flex-1 text-xs">
+              <span class="block truncate">{{ studio.referenceImage.name }}</span>
+              <span class="text-faint block">
+                Bild aus der Bildergalerie – geht mit „Mit Claude verfeinern“ an Claude.
+              </span>
+            </figcaption>
+            <button
+              type="button"
+              class="btn btn-quiet shrink-0"
+              @click="studio.clearReferenceImage()"
+            >
+              Entfernen
+            </button>
+          </figure>
           <FieldForm />
           <hr class="border-line" />
           <LibraryPanel />

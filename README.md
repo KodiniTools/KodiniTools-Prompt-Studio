@@ -12,6 +12,11 @@ Privates Power-User-Studio zum Bauen von Prompts. Nicht öffentlich, kein SEO, k
   `localStorage` (gleiche Domain) an den KodiniTools Text-Editor übergeben, der ihn in seinem
   KI-Panel als Anweisung öffnet. Ziel-URL: `VITE_TEXTEDITOR_URL` (Standard `/texteditor-ki/app`),
   Details in `src/lib/textEditor.ts`.
+- **Bild aus der Bildergalerie:** Der Video-Test der Bildergalerie öffnet
+  `/promptgenerator/?handoff=bildergalerie` und legt Bild (JPEG, max. 1280 px), Titel,
+  Beschreibung und Zielmodell im gemeinsamen `localStorage` ab. Das Studio öffnet damit
+  „Video & Motion“; im Turbo-Modus geht das Bild als Bild-Block an Claude. Details in
+  `src/lib/galleryHandoff.ts`.
 
 ## Kategorien
 

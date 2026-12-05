@@ -188,6 +188,25 @@ describe('generate', () => {
     expect(result.usage).toEqual({ inputTokens: 10, outputTokens: 20 })
   })
 
+  it('schickt ein mitgegebenes Bild als Bild-Block vor dem Brief', async () => {
+    const { client: c, create } = client(reply({ variants: [variant('A'), variant('B')] }))
+    await generate(
+      c,
+      { ...baseRequest, image: { mediaType: 'image/jpeg', data: 'QUJD' } },
+      aiOptions,
+    )
+    const body = create.mock.calls[0]?.[0] as {
+      messages: Array<{ content: Array<{ type: string; source?: unknown; text?: string }> }>
+    }
+    const content = body.messages[0]?.content
+    expect(content?.[0]).toEqual({
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' },
+    })
+    expect(content?.[1]?.text).toContain('a red bicycle')
+    expect(content?.[1]?.text).toContain('start frame')
+  })
+
   it('fordert bei unvollständiger Antwort genau einmal eine Korrektur an', async () => {
     const { client: c, create } = client(
       reply({ variants: [variant('A')] }),
@@ -332,6 +351,11 @@ describe('HTTP', () => {
       .set('Authorization', AUTH)
       .send({ ...baseRequest, variantCount: 9 })
     expect(bad.status).toBe(400)
+    const badImage = await request(a)
+      .post('/api/ai/generate')
+      .set('Authorization', AUTH)
+      .send({ ...baseRequest, image: { mediaType: 'image/gif', data: 'QUJD' } })
+    expect(badImage.status).toBe(400)
     const ok = await request(a)
       .post('/api/ai/generate')
       .set('Authorization', AUTH)
