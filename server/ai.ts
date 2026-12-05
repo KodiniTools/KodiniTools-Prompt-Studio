@@ -7,6 +7,21 @@ import {
   type StockMeta,
 } from '../shared/schema'
 
+/** Inhalt einer Nachricht: Text oder Bild + Text (Bild zuerst, wie von Anthropic empfohlen). */
+export type MessageContent =
+  | string
+  | Array<
+      | {
+          type: 'image'
+          source: {
+            type: 'base64'
+            media_type: 'image/jpeg' | 'image/png' | 'image/webp'
+            data: string
+          }
+        }
+      | { type: 'text'; text: string }
+    >
+
 /** Der Teil des Anthropic-Clients, den dieses Modul braucht (erleichtert Tests). */
 export interface MessagesClient {
   messages: {
@@ -15,7 +30,7 @@ export interface MessagesClient {
         model: string
         max_tokens: number
         system: string
-        messages: Array<{ role: 'user' | 'assistant'; content: string }>
+        messages: Array<{ role: 'user' | 'assistant'; content: MessageContent }>
         output_config: { format: { type: 'json_schema'; schema: Record<string, unknown> } }
       },
       options?: { signal?: AbortSignal; timeout?: number },
@@ -211,6 +226,21 @@ function parseModelJson(text: string): ModelResponse | string {
   return parsed.data
 }
 
+/** Erste Nutzernachricht: der Brief, mit Bild als Bild-Block davor. */
+export function firstMessage(req: GenerateRequest): MessageContent {
+  if (!req.image) return req.brief
+  return [
+    {
+      type: 'image',
+      source: { type: 'base64', media_type: req.image.mediaType, data: req.image.data },
+    },
+    {
+      type: 'text',
+      text: `${req.brief}\n\n# Attached image\nThe attached image is the source image (start frame for image-to-video). Look at it closely: subject, composition, lighting, colors and style. Write the prompts so they bring exactly this image to life. Do not contradict what is visible, and do not invent a different scene.`,
+    },
+  ]
+}
+
 /**
  * Ruft Claude mit strukturiertem Output auf.
  * Bei unvollständiger Antwort folgt genau ein Korrekturversuch.
@@ -222,8 +252,8 @@ export async function generate(
 ): Promise<GenerateResponse> {
   const system = buildSystemPrompt(req)
   const schema = buildJsonSchema(req)
-  const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [
-    { role: 'user', content: req.brief },
+  const messages: Array<{ role: 'user' | 'assistant'; content: MessageContent }> = [
+    { role: 'user', content: firstMessage(req) },
   ]
   const usage = { inputTokens: 0, outputTokens: 0 }
   let best: Normalized | undefined

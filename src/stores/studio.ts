@@ -4,11 +4,15 @@ import type { GenerateRequest, GenerateResponse, SavedPrompt, StockMeta } from '
 import { categories, getCategory } from '../categories'
 import { bool, defaultValues, makeBrief, resolveLimit, withDefaults } from '../categories/helpers'
 import { api } from '../lib/api'
+import type { GalleryHandoff, ReferenceImage } from '../lib/galleryHandoff'
 import { newId } from '../lib/text'
 import type { CategoryDef, FieldValue, Outputs, Values, Variant } from '../types'
 import { useLibraryStore } from './library'
 
 const DRAFT_KEY = 'prompt-studio.draft.v1'
+
+/** Kategorie, in der ein Bild aus der Bildergalerie an Claude geht. */
+export const VIDEO_CATEGORY = 'video-motion'
 
 interface Draft {
   categoryId: string
@@ -65,6 +69,8 @@ export const useStudioStore = defineStore('studio', () => {
   const aiConfigured = ref(false)
   const model = ref('')
   const focusedField = ref<string | null>(null)
+  /** Bild aus der Bildergalerie; geht im Turbo-Modus der Kategorie VIDEO_CATEGORY an Claude. */
+  const referenceImage = ref<ReferenceImage | null>(null)
   let controller: AbortController | undefined
 
   const category = computed<CategoryDef>(() => getCategory(categoryId.value) ?? first)
@@ -187,6 +193,32 @@ export const useStudioStore = defineStore('studio', () => {
     return true
   }
 
+  /* ---------- Bild aus der Bildergalerie ---------- */
+
+  /**
+   * Öffnet „Video & Motion“ mit dem übergebenen Bild: Zieltool und Motiv werden gesetzt,
+   * Bewegung und Kamera bleiben, wie sie sind. Die alten Turbo-Varianten passen nicht mehr.
+   */
+  function applyGalleryHandoff(handoff: GalleryHandoff): void {
+    const target = getCategory(VIDEO_CATEGORY)
+    if (!target) return
+    categoryId.value = target.id
+    const next: Values = { ...(valuesByCategory[target.id] ?? defaultValues(target)) }
+    if (handoff.tool) next.tool = handoff.tool
+    next.subject = handoff.description || handoff.title
+    next.startFrame = ''
+    next.endFrame = ''
+    valuesByCategory[target.id] = next
+    turboByCategory[target.id] = undefined
+    selectedByCategory[target.id] = 'instant'
+    referenceImage.value = handoff.image
+    error.value = ''
+  }
+
+  function clearReferenceImage(): void {
+    referenceImage.value = null
+  }
+
   /* ---------- Verlauf / Favoriten ---------- */
 
   function snapshot(): SavedPrompt {
@@ -253,6 +285,9 @@ export const useStudioStore = defineStore('studio', () => {
       variantCount: library.doc.settings.variantCount,
       stockSeller: cat.stockSeller === true && stockSeller.value,
     }
+    if (cat.id === VIDEO_CATEGORY && referenceImage.value) {
+      request.image = { mediaType: referenceImage.value.mediaType, data: referenceImage.value.data }
+    }
 
     busy.value = true
     error.value = ''
@@ -311,6 +346,9 @@ export const useStudioStore = defineStore('studio', () => {
     aiConfigured,
     model,
     focusedField,
+    referenceImage,
+    applyGalleryHandoff,
+    clearReferenceImage,
     selectCategory,
     setValue,
     applyValues,

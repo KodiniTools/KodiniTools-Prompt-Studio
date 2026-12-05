@@ -86,6 +86,16 @@ export const outputSpecSchema = z.object({
   limit: z.number().int().positive().max(100_000).optional(),
 })
 
+/** Bild für Claude (z. B. Start-Frame aus der Bildergalerie), Base64 ohne data:-Präfix. */
+export const referenceImageSchema = z.object({
+  mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  data: z
+    .string()
+    .min(1)
+    .max(3_000_000)
+    .regex(/^[A-Za-z0-9+/=]+$/),
+})
+
 export const generateRequestSchema = z.object({
   categoryId: id,
   system: z.string().min(1).max(8_000),
@@ -93,6 +103,7 @@ export const generateRequestSchema = z.object({
   outputs: z.array(outputSpecSchema).min(1).max(8),
   variantCount: z.number().int().min(1).max(MAX_VARIANTS),
   stockSeller: z.boolean(),
+  image: referenceImageSchema.optional(),
 })
 
 /** Form, die Claude liefern muss (vor der Normalisierung). */
@@ -127,6 +138,7 @@ export type SavedPrompt = z.infer<typeof savedPromptSchema>
 export type Settings = z.infer<typeof settingsSchema>
 export type StoreDoc = z.infer<typeof storeSchema>
 export type OutputSpec = z.infer<typeof outputSpecSchema>
+export type ReferenceImagePayload = z.infer<typeof referenceImageSchema>
 export type GenerateRequest = z.infer<typeof generateRequestSchema>
 export type ModelResponse = z.infer<typeof modelResponseSchema>
 export type GenerateResponse = z.infer<typeof generateResponseSchema>
