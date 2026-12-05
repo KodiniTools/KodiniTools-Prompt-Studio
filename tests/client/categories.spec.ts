@@ -107,6 +107,43 @@ describe('Video & Motion', () => {
     expect(out.prompt).toContain('smooth transition')
   })
 
+  it('LTX für die Bildergalerie: ohne Dauer, mit Ton, ohne Negative Prompt, Limit 1500', () => {
+    const v = values('video-motion', {
+      tool: 'LTX-2.5 (Bildergalerie)',
+      subject: 'a lighthouse at dusk',
+      action: 'waves crash against the rocks',
+      camera: 'dolly in',
+      audio: 'waves, distant seagulls',
+    })
+    const out = c.build(v)
+    expect(out.prompt).toMatch(/^a lighthouse at dusk, waves crash against the rocks\./)
+    expect(out.prompt).toContain('The camera performs a dolly in with gentle motion.')
+    expect(out.prompt).toContain('Audio: waves, distant seagulls.')
+    expect(out.prompt).not.toContain('Duration')
+    expect(out.negative).toBe('')
+    expect(resolveLimit(c.outputs[0]!, v)).toBe(1500)
+  })
+
+  it('Wan für die Bildergalerie: Negative Prompt bleibt, Ton fällt weg', () => {
+    const out = c.build(
+      values('video-motion', {
+        tool: 'Wan 2.2 (Bildergalerie)',
+        subject: 'a fox',
+        action: 'runs through snow',
+        audio: 'crunching snow',
+      }),
+    )
+    expect(out.prompt).toContain('Static camera, gentle motion within the frame.')
+    expect(out.prompt).not.toContain('Audio')
+    expect(out.negative).toContain('morphing')
+  })
+
+  it('Kling bleibt unverändert mit Dauer und ohne Limit', () => {
+    const v = values('video-motion', { subject: 'a fox', action: 'runs through snow' })
+    expect(c.build(v).prompt).toContain('Duration: 5 seconds.')
+    expect(resolveLimit(c.outputs[0]!, v)).toBeUndefined()
+  })
+
   it('kommt ohne Frames aus', () => {
     const out = c.build(values('video-motion', { subject: 'a fox', action: 'runs through snow' }))
     expect(out.prompt).toMatch(/^a fox, runs through snow\./)
