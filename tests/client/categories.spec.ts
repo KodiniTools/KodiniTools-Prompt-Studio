@@ -185,6 +185,42 @@ describe('Musik & Songwriting', () => {
     expect(out.lyrics).toBe('[Intro]')
   })
 
+  it('stellt die eigene Musikbeschreibung einzeilig an den Anfang des Style-Prompts', () => {
+    const out = c.build(
+      values('suno-music', { description: 'Ruhiger Anfang.\n\nGrosser Refrain mit Chor.' }),
+    )
+    expect(out.style).toMatch(/^Ruhiger Anfang, Grosser Refrain mit Chor, Classic Rock, 110 BPM/)
+  })
+
+  it('übernimmt eigene Lyrics Zeichen für Zeichen statt des Gerüsts', () => {
+    const own = '  [Verse 1]\nZeile  eins,,\n\n\nzeile zwei \n'
+    expect(c.build(values('suno-music', { ownLyrics: own })).lyrics).toBe(own)
+    expect(c.build(values('suno-music', { ownLyrics: ' \n ' })).lyrics).toMatch(/^\[Intro\]/)
+    expect(
+      c.build(values('suno-music', { ownLyrics: own, language: 'Instrumental' })).lyrics,
+    ).toMatch(/^\[Intro\]/)
+  })
+
+  it('sperrt Lyrics nur bei eigenem Text, aktivem Schalter und mit Gesang', () => {
+    const locked = (patch: Values) => c.lockedOutputs?.(values('suno-music', patch))
+    expect(locked({})).toEqual([])
+    expect(locked({ ownLyrics: 'la' })).toEqual(['lyrics'])
+    expect(locked({ structure: [{ tag: '[Verse]', text: 'la' }] })).toEqual(['lyrics'])
+    expect(locked({ ownLyrics: 'la', keepLyrics: false })).toEqual([])
+    expect(locked({ ownLyrics: 'la', language: 'Instrumental' })).toEqual([])
+  })
+
+  it('Auftrag nennt gesperrte Lyrics genau einmal, als fertigen Text', () => {
+    const v = values('suno-music', { ownLyrics: '[Verse]\nMeine Zeile', description: 'ruhig' })
+    const brief = makeBrief(c, v, c.build(v))
+    expect(brief.split('Meine Zeile')).toHaveLength(2)
+    expect(brief.indexOf('Meine Zeile')).toBeGreaterThan(brief.indexOf('# Final text'))
+    expect(brief).toContain('- Eigene Musikbeschreibung: ruhig')
+    expect(brief).not.toContain('Lyrics-Gerüst')
+    const open = values('suno-music')
+    expect(makeBrief(c, open, c.build(open))).not.toContain('# Final text')
+  })
+
   it('Style-Limit folgt der Auswahl 200/1000', () => {
     const style = c.outputs.find((o) => o.key === 'style')!
     expect(resolveLimit(style, values('suno-music'))).toBe(1000)

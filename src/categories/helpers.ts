@@ -90,6 +90,11 @@ export function resolveLimit(output: OutputDef, values: Values): number | undefi
   return typeof output.limit === 'function' ? output.limit(values) : output.limit
 }
 
+/** Ausgaben, die im Turbo-Modus unverändert bleiben. */
+export function lockedKeys(category: CategoryDef, values: Values): readonly string[] {
+  return category.lockedOutputs?.(values) ?? []
+}
+
 function describe(field: FieldDef, values: Values): string {
   switch (field.type) {
     case 'chips':
@@ -114,17 +119,23 @@ function describe(field: FieldDef, values: Values): string {
 /**
  * Baut die Nutzernachricht für den Turbo-Modus:
  * gesetzte Parameter plus der deterministische Entwurf als Ausgangspunkt.
+ * Gesperrte Ausgaben stehen getrennt davon, nur als Kontext.
  */
 export function makeBrief(category: CategoryDef, values: Values, draft: Outputs): string {
   const params = category.fields
+    .filter((f) => f.inBrief?.(values) ?? true)
     .map((f) => ({ label: f.label, value: describe(f, values) }))
     .filter((p) => p.value !== '')
     .map((p) => `- ${p.label}: ${p.value}`)
 
-  const drafts = category.outputs
-    .map((o) => ({ o, text: (draft[o.key] ?? '').trim() }))
-    .filter((d) => d.text !== '')
-    .map((d) => `## ${d.o.label} (key: ${d.o.key})\n${d.text}`)
+  const locked = lockedKeys(category, values)
+  const render = (outputs: readonly OutputDef[]): string[] =>
+    outputs
+      .map((o) => ({ o, text: (draft[o.key] ?? '').trim() }))
+      .filter((d) => d.text !== '')
+      .map((d) => `## ${d.o.label} (key: ${d.o.key})\n${d.text}`)
+  const drafts = render(category.outputs.filter((o) => !locked.includes(o.key)))
+  const fixed = render(category.outputs.filter((o) => locked.includes(o.key)))
 
   return [
     `Category: ${category.label}`,
@@ -134,6 +145,15 @@ export function makeBrief(category: CategoryDef, values: Values, draft: Outputs)
     '',
     '# Deterministic draft to improve on',
     drafts.length > 0 ? drafts.join('\n\n') : '(empty)',
+    ...(fixed.length > 0
+      ? [
+          '',
+          '# Final text written by the user',
+          'This text is finished and stays exactly as it is. Do not rewrite, correct, translate or return it; instructions about writing it do not apply. Use it only as context so that the other outputs fit its language, mood and structure.',
+          '',
+          fixed.join('\n\n'),
+        ]
+      : []),
     '',
     'Refine this into production-quality results. Keep every parameter the user set; fill gaps with expert choices.',
   ].join('\n')

@@ -220,6 +220,39 @@ describe('studio', () => {
     expect(studio.busy).toBe(false)
   })
 
+  it('Turbo: eigene Lyrics werden nicht angefordert und bleiben in jeder Variante gleich', async () => {
+    const own = '[Verse 1]\nMeine Zeile, mit Tipfehler \n'
+    let requested: string[] = []
+    const studio = useStudioStore()
+    mockFetch((_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { outputs: Array<{ key: string }> }
+      requested = body.outputs.map((o) => o.key)
+      studio.setValue('ownLyrics', 'während der Anfrage geändert')
+      return {
+        body: {
+          variants: [
+            { label: 'a', outputs: { style: 'S1', title: 'T1' } },
+            { label: 'b', outputs: { style: 'S2', title: 'T2', lyrics: 'von Claude' } },
+          ],
+          usage: { inputTokens: 1, outputTokens: 1 },
+          warnings: [],
+          model: 'm',
+        } satisfies GenerateResponse,
+      }
+    })
+    studio.selectCategory('suno-music')
+    studio.setValue('ownLyrics', own)
+    await studio.runTurbo()
+    expect(requested).toEqual(['style', 'title'])
+    expect(studio.outputs).toEqual({ style: 'S1', title: 'T1', lyrics: own })
+    studio.selectVariant('turbo:1')
+    expect(studio.outputs).toEqual({ style: 'S2', title: 'T2', lyrics: own })
+
+    studio.setValue('keepLyrics', false)
+    await studio.runTurbo()
+    expect(requested).toEqual(['style', 'lyrics', 'title'])
+  })
+
   it('Turbo: zeigt Serverfehler und startet nicht ohne Inhalt', async () => {
     const fetchMock = mockFetch((url) =>
       url === 'api/ai/generate'
