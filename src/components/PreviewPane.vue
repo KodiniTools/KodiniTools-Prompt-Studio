@@ -154,6 +154,7 @@ async function copyKeywords(): Promise<void> {
         :label="spec.label"
         :text="studio.outputs[spec.key] ?? ''"
         :limit="spec.limit"
+        :locked="spec.locked && studio.outputs[spec.key] === studio.instant[spec.key]"
         :compact="!spec.primary && studio.outputSpecs.length > 1 && spec.key !== 'lyrics'"
         @copied="onCopied"
       />

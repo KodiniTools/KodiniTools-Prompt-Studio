@@ -9,6 +9,8 @@ interface BaseField {
   hint?: string
   /** Halbe Breite im Formular (zwei Felder nebeneinander). */
   half?: boolean
+  /** Ob das Feld als Parameter im Auftrag an Claude steht. Ohne Angabe: ja, sofern gesetzt. */
+  inBrief?: (values: Values) => boolean
 }
 
 export interface TextField extends BaseField {
@@ -99,6 +101,12 @@ export interface CategoryDef {
   build: (values: Values) => Outputs
   /** Optionaler deterministischer Batch (mehrere Varianten aus einer Grundidee). */
   batch?: (values: Values) => Variant[]
+  /**
+   * Ausgabe-Keys, die Claude nicht verändern darf (z. B. eigene Lyrics). Sie werden im
+   * Turbo-Modus nicht angefordert, sondern unverändert aus `build()` übernommen.
+   * Mindestens eine Ausgabe muss übrig bleiben.
+   */
+  lockedOutputs?: (values: Values) => readonly string[]
   /** Eingebaute Vorlagen, z. B. ein Genre mit passenden Instrumenten. */
   templates?: readonly CategoryTemplate[]
   /** Beschriftung der Vorlagen-Auswahl. */

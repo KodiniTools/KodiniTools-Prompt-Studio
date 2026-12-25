@@ -20,15 +20,15 @@ Privates Power-User-Studio zum Bauen von Prompts. Nicht öffentlich, kein SEO, k
 
 ## Kategorien
 
-| Kategorie            | Ausgaben                    | Besonderheit                                                             |
-| -------------------- | --------------------------- | ------------------------------------------------------------------------ |
-| Stock & KI-Foto      | Prompt, Negative Prompt     | Batch-Modus (5 Varianten), Stock-Seller (Titel + 25 Keywords, nur Turbo) |
-| Video & Motion       | Prompt, Negative Prompt     | Start-/End-Frame-Logik, Bewegungsintensität                              |
-| Musik & Songwriting  | Style-Prompt, Lyrics, Titel | 61 Genre-Vorlagen, Lyrics-Gerüst mit Suno-Metatags, Zähler 200/1000      |
-| Sprache & Voiceover  | Stimm-Anweisung, Sprechtext | Text zu Sprache: Pausen/Betonung je Zieldienst (ElevenLabs, SSML, …)     |
-| Coding & Architektur | Auftrag (XML)               | `<auftrag>`, `<kontext>`, `<anforderungen>`, …                           |
-| Texte & Content      | Prompt                      | Textart, Ton, Länge, Bausteine, SEO; Formregeln je Textart, DE/EN        |
-| Universal & Meta     | Prompt                      | Rohe Idee → strukturierter Prompt                                        |
+| Kategorie            | Ausgaben                    | Besonderheit                                                                                                      |
+| -------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Stock & KI-Foto      | Prompt, Negative Prompt     | Batch-Modus (5 Varianten), Stock-Seller (Titel + 25 Keywords, nur Turbo)                                          |
+| Video & Motion       | Prompt, Negative Prompt     | Start-/End-Frame-Logik, Bewegungsintensität                                                                       |
+| Musik & Songwriting  | Style-Prompt, Lyrics, Titel | 61 Genre-Vorlagen, eigene Lyrics (Claude lässt sie unverändert), Lyrics-Gerüst mit Suno-Metatags, Zähler 200/1000 |
+| Sprache & Voiceover  | Stimm-Anweisung, Sprechtext | Text zu Sprache: Pausen/Betonung je Zieldienst (ElevenLabs, SSML, …)                                              |
+| Coding & Architektur | Auftrag (XML)               | `<auftrag>`, `<kontext>`, `<anforderungen>`, …                                                                    |
+| Texte & Content      | Prompt                      | Textart, Ton, Länge, Bausteine, SEO; Formregeln je Textart, DE/EN                                                 |
+| Universal & Meta     | Prompt                      | Rohe Idee → strukturierter Prompt                                                                                 |
 
 ### Neue Kategorie ergänzen
 
@@ -59,6 +59,8 @@ Optional: `templates` (eingebaute Vorlagen, die mehrere Felder auf einmal setzen
 `chips`-Feldern (lange Listen klappen ein). Die Musik-Kategorie erzeugt beides aus der Genre-Tabelle
 `src/categories/tables/suno-genres.ts`; ein neues Genre ist dort eine Zeile. Hilfsdateien gehören in
 einen Unterordner, weil jede Datei direkt in `src/categories/` als Kategorie geladen wird.
+`lockedOutputs` nennt Ausgaben, die Claude nicht verändern darf: Sie werden nicht angefordert, sondern
+unverändert aus `build()` übernommen (so bleiben eigene Lyrics in der Musik-Kategorie geschützt).
 `build()` muss rein sein. Ein Test in `tests/client/categories.spec.ts` prüft jede Kategorie
 automatisch auf doppelte IDs und fehlende Ausgaben.
 

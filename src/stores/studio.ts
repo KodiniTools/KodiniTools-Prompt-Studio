@@ -2,7 +2,14 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, watch } from 'vue'
 import type { GenerateRequest, GenerateResponse, SavedPrompt, StockMeta } from '../../shared/schema'
 import { categories, getCategory } from '../categories'
-import { bool, defaultValues, makeBrief, resolveLimit, withDefaults } from '../categories/helpers'
+import {
+  bool,
+  defaultValues,
+  lockedKeys,
+  makeBrief,
+  resolveLimit,
+  withDefaults,
+} from '../categories/helpers'
 import { api } from '../lib/api'
 import type { GalleryHandoff, ReferenceImage } from '../lib/galleryHandoff'
 import { newId } from '../lib/text'
@@ -122,6 +129,7 @@ export const useStudioStore = defineStore('studio', () => {
       label: o.label,
       primary: o.primary === true,
       limit: resolveLimit(o, values.value),
+      locked: lockedKeys(category.value, values.value).includes(o.key),
     })),
   )
 
@@ -277,11 +285,18 @@ export const useStudioStore = defineStore('studio', () => {
       error.value = 'Erst ein Motiv oder eine Idee eingeben.'
       return
     }
+    // Gesperrte Ausgaben gehen nicht durch das Modell. Stand beim Absenden festhalten,
+    // damit Änderungen während der Anfrage nicht in das Ergebnis geraten.
+    const draft = instant.value
+    const fixed: Outputs = {}
+    for (const o of outputSpecs.value) if (o.locked) fixed[o.key] = draft[o.key] ?? ''
     const request: GenerateRequest = {
       categoryId: cat.id,
       system: cat.ai.system,
-      brief: makeBrief(cat, values.value, instant.value),
-      outputs: outputSpecs.value.map((o) => ({ key: o.key, label: o.label, limit: o.limit })),
+      brief: makeBrief(cat, values.value, draft),
+      outputs: outputSpecs.value
+        .filter((o) => !o.locked)
+        .map((o) => ({ key: o.key, label: o.label, limit: o.limit })),
       variantCount: library.doc.settings.variantCount,
       stockSeller: cat.stockSeller === true && stockSeller.value,
     }
@@ -299,7 +314,10 @@ export const useStudioStore = defineStore('studio', () => {
         timeoutMs: 180_000,
         signal: controller.signal,
       })
-      turboByCategory[cat.id] = result
+      turboByCategory[cat.id] = {
+        ...result,
+        variants: result.variants.map((v) => ({ ...v, outputs: { ...v.outputs, ...fixed } })),
+      }
       selectedByCategory[cat.id] = 'turbo:0'
       if (categoryId.value === cat.id) library.pushHistory(snapshot())
     } catch (err) {
