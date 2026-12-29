@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { categories, getCategory, validateCategory } from '../../src/categories'
+import { blenderMajor, parseFps } from '../../src/categories/blender-animation'
 import { defaultValues, makeBrief, resolveLimit } from '../../src/categories/helpers'
 import { cleanForSpeech, parsePronunciations } from '../../src/categories/text-to-speech'
 import type { CategoryDef, Values } from '../../src/types'
@@ -19,6 +20,7 @@ describe('Registry', () => {
     expect(categories.map((c) => c.id)).toEqual([
       'stock-photo',
       'video-motion',
+      'blender-animation',
       'suno-music',
       'text-to-speech',
       'coding-xml',
@@ -564,5 +566,93 @@ describe('Musik: Genre-Vorlagen', () => {
     )
     expect(field('vocals').options).toContain('male and female duet')
     expect(field('production').options).toContain('70s vintage tape sound')
+  })
+})
+
+describe('Blender-Animation', () => {
+  const c = cat('blender-animation')
+  const build = (patch: Values = {}) =>
+    c.build(values('blender-animation', { idea: 'goldenes Logo', ...patch })).prompt!
+
+  it('bleibt leer ohne Motiv', () => {
+    expect(c.build(values('blender-animation')).prompt).toBe('')
+  })
+
+  it('verlangt standardmässig ein Skript und rechnet Dauer in Bilder um', () => {
+    const out = build({ duration: 5, fps: '24' })
+    expect(out).toMatch(/^# Task\nWrite one complete Python script \(bpy\).*Blender 5\.3\.\n/)
+    expect(out).toContain('# Scene\ngoldenes Logo')
+    expect(out).toContain('5 seconds at 24 fps = 120 frames')
+    expect(out).toContain('Return the script in a single code block')
+    expect(out).toContain('Plan a clear sequence')
+    expect(out).not.toContain('Seamless loop')
+    expect(out).not.toContain('# My files')
+    expect(out).not.toMatch(/\n{3,}|false|undefined/)
+  })
+
+  it('MCP-Modus: Claude baut direkt in Blender statt ein Skript zu liefern', () => {
+    const out = build({ mode: 'Claude steuert Blender direkt (MCP)' })
+    expect(out).toContain('through the connected Blender tools')
+    expect(out).not.toContain('single code block')
+  })
+
+  it('Schleife: Schlusspose liegt ein Bild hinter dem letzten gerenderten', () => {
+    const out = build({ duration: 4, fps: '25', loop: true })
+    expect(out).toContain('key the closing pose on frame 101 and render only up to frame 100')
+    expect(out).toContain('Plan one continuous movement')
+    expect(out).not.toContain('resting final pose.')
+  })
+
+  it('nennt nur die API-Regeln der gewählten Blender-Version', () => {
+    const modern = build({ version: '5.2 LTS' })
+    expect(modern).toContain('media_type to "VIDEO" before file_format = "FFMPEG"')
+    expect(modern).toContain('action_get_channelbag_for_slot')
+    expect(modern).not.toContain('BLENDER_EEVEE_NEXT')
+    const legacy = build({ version: 'Blender 4.5 LTS' })
+    expect(legacy).toContain('in Blender 4.5 LTS.')
+    expect(legacy).toContain('BLENDER_EEVEE_NEXT')
+    expect(legacy).not.toContain('compositing_node_group')
+    const unknown = build({ version: '' })
+    expect(unknown).toContain('Check bpy.app.version')
+    expect(unknown).toContain('BLENDER_EEVEE_NEXT')
+    expect(unknown).toContain('compositing_node_group')
+    expect(build({ output: 'PNG sequence' })).toContain('media_type to "IMAGE"')
+  })
+
+  it('nummeriert den Ablauf und lässt Zeitangaben stehen', () => {
+    const out = build({
+      timeline: '- 0-1.5 s: Logo fällt\n\n1.5 s: Licht\n2. Ruhe',
+      assets: 'C:\\logo.svg',
+    })
+    expect(out).toContain('# Timeline\n1. 0-1.5 s: Logo fällt\n2. 1.5 s: Licht\n3. Ruhe')
+    expect(out).toContain('# My files\n- C:\\logo.svg')
+  })
+
+  it('liest Version und Bildrate aus freien Eingaben', () => {
+    expect(blenderMajor('Blender 5.2')).toBe(5)
+    expect(blenderMajor('4.5 LTS')).toBe(4)
+    expect(blenderMajor('neueste')).toBeNull()
+    expect(parseFps('29,97 fps')).toBe(29.97)
+    for (const bad of ['', 'schnell', '0']) expect(parseFps(bad)).toBe(30)
+  })
+
+  it('Vorlagen nutzen nur bekannte Optionen und setzen alle dieselben Felder ausser Motiv', () => {
+    const keys = Object.keys(c.templates![0]!.values)
+    for (const t of c.templates!) {
+      expect(Object.keys(t.values), t.label).toEqual(keys)
+      for (const [id, value] of Object.entries(t.values)) {
+        const field = c.fields.find((f) => f.id === id)
+        if (!field) throw new Error(`${t.label}: Feld ${id} fehlt`)
+        if (field.type === 'combo') expect(field.options, t.label).toContain(value)
+        if (field.type === 'chips')
+          for (const v of value as string[]) expect(field.options, t.label).toContain(v)
+      }
+    }
+    expect(keys).not.toContain('idea')
+    expect(keys).not.toContain('timeline')
+  })
+
+  it('hält den System-Prompt innerhalb des Server-Limits', () => {
+    expect(c.ai.system.length).toBeLessThanOrEqual(8000)
   })
 })
