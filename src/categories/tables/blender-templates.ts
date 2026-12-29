@@ -12,9 +12,14 @@ interface Row {
   lens: string
   lighting: string
   effects: string[]
+  techniques: string[]
+  format: string
   duration: number
   loop: boolean
 }
+
+const WIDE = '1920 × 1080 (16:9)'
+const SHORTS = '1080 × 1920 (9:16)'
 
 const row = (group: string, label: string, values: Row): CategoryTemplate => ({
   group,
@@ -23,6 +28,86 @@ const row = (group: string, label: string, values: Row): CategoryTemplate => ({
 })
 
 export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
+  row('Technik erklärt (YouTube)', 'Mechanik (z. B. Handbremse)', {
+    animation: 'technical explainer, mechanism in operation',
+    style: 'clean technical explainer look, neutral background, clear color coding',
+    camera: 'from overview to close-up of the mechanism',
+    lens: '50 mm, everything in focus',
+    lighting: 'three-point lighting with soft area lights',
+    effects: [],
+    techniques: [
+      'cutaway cross-section through the housing',
+      'highlight the active part and dim the rest',
+      'arrows for force and direction of movement',
+      'labels with leader lines',
+    ],
+    format: WIDE,
+    duration: 20,
+    loop: false,
+  }),
+  row('Technik erklärt (YouTube)', 'Hydraulik (z. B. Ventil, Pendelachssperre)', {
+    animation: 'technical explainer, mechanism in operation',
+    style: 'clean technical explainer look, neutral background, clear color coding',
+    camera: 'from overview to close-up of the mechanism',
+    lens: '50 mm, everything in focus',
+    lighting: 'bright, even studio light on a seamless backdrop',
+    effects: [],
+    techniques: [
+      'cutaway cross-section through the housing',
+      'color-coded fluid: red for high pressure, blue for return flow',
+      'arrows for force and direction of movement',
+      'labels with leader lines',
+    ],
+    format: WIDE,
+    duration: 20,
+    loop: false,
+  }),
+  row('Technik erklärt (YouTube)', 'Elektronik (z. B. Fernbedienung)', {
+    animation: 'technical explainer, mechanism in operation',
+    style: 'clean technical explainer look, neutral background, clear color coding',
+    camera: 'from overview to close-up of the mechanism',
+    lens: '50 mm, everything in focus',
+    lighting: 'three-point lighting with soft area lights',
+    effects: [],
+    techniques: [
+      'transparent housing with visible inner parts',
+      'glowing signal path along the circuit',
+      'highlight the active part and dim the rest',
+      'labels with leader lines',
+    ],
+    format: WIDE,
+    duration: 20,
+    loop: false,
+  }),
+  row('Technik erklärt (YouTube)', 'Gerät zerlegen', {
+    animation: 'exploded view, parts separate and reassemble',
+    style: 'clean technical explainer look, neutral background, clear color coding',
+    camera: 'orbit around the subject',
+    lens: '50 mm, everything in focus',
+    lighting: 'bright, even studio light on a seamless backdrop',
+    effects: [],
+    techniques: ['exploded view with named parts', 'labels with leader lines'],
+    format: WIDE,
+    duration: 15,
+    loop: false,
+  }),
+  row('Technik erklärt (YouTube)', 'YouTube Short: eine Funktion', {
+    animation: 'technical explainer, mechanism in operation',
+    style: 'clean technical explainer look, neutral background, clear color coding',
+    camera: 'from overview to close-up of the mechanism',
+    lens: '50 mm, everything in focus',
+    lighting: 'three-point lighting with soft area lights',
+    effects: [],
+    techniques: [
+      'transparent housing with visible inner parts',
+      'highlight the active part and dim the rest',
+      'slow motion at the key moment',
+      'labels with leader lines',
+    ],
+    format: SHORTS,
+    duration: 20,
+    loop: false,
+  }),
   row('Marke & Produkt', 'Logo-Reveal', {
     animation: 'logo reveal',
     style: 'photorealistic, physically based materials',
@@ -30,6 +115,8 @@ export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
     lens: '50 mm, everything in focus',
     lighting: 'dark scene with strong rim light',
     effects: ['subtle bloom on bright areas'],
+    techniques: [],
+    format: WIDE,
     duration: 5,
     loop: false,
   }),
@@ -40,6 +127,8 @@ export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
     lens: '85 mm, shallow depth of field on the subject',
     lighting: 'bright, even studio light on a seamless backdrop',
     effects: [],
+    techniques: [],
+    format: WIDE,
     duration: 8,
     loop: true,
   }),
@@ -50,6 +139,8 @@ export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
     lens: '50 mm, everything in focus',
     lighting: 'three-point lighting with soft area lights',
     effects: [],
+    techniques: [],
+    format: WIDE,
     duration: 10,
     loop: false,
   }),
@@ -60,6 +151,8 @@ export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
     lens: '35 mm, natural perspective',
     lighting: 'three-point lighting with soft area lights',
     effects: ['motion blur'],
+    techniques: [],
+    format: WIDE,
     duration: 4,
     loop: false,
   }),
@@ -70,6 +163,8 @@ export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
     lens: '35 mm, natural perspective',
     lighting: 'colored neon lights',
     effects: ['procedural noise displacement', 'subtle bloom on bright areas'],
+    techniques: [],
+    format: WIDE,
     duration: 10,
     loop: true,
   }),
@@ -80,6 +175,8 @@ export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
     lens: '50 mm, everything in focus',
     lighting: 'bright, even studio light on a seamless backdrop',
     effects: [],
+    techniques: [],
+    format: WIDE,
     duration: 8,
     loop: false,
   }),
@@ -90,6 +187,8 @@ export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
     lens: '24 mm wide angle',
     lighting: 'warm low sun, long shadows',
     effects: ['volumetric fog', 'motion blur'],
+    techniques: [],
+    format: WIDE,
     duration: 12,
     loop: false,
   }),
@@ -100,6 +199,8 @@ export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
     lens: '50 mm, everything in focus',
     lighting: 'three-point lighting with soft area lights',
     effects: [],
+    techniques: [],
+    format: WIDE,
     duration: 8,
     loop: true,
   }),
@@ -110,6 +211,8 @@ export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
     lens: '35 mm, natural perspective',
     lighting: 'procedural daylight sky',
     effects: [],
+    techniques: [],
+    format: WIDE,
     duration: 6,
     loop: false,
   }),
@@ -120,6 +223,8 @@ export const BLENDER_TEMPLATES: readonly CategoryTemplate[] = [
     lens: '50 mm, everything in focus',
     lighting: 'three-point lighting with soft area lights',
     effects: ['rigid body physics'],
+    techniques: [],
+    format: WIDE,
     duration: 6,
     loop: false,
   }),

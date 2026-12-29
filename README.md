@@ -24,16 +24,16 @@ Privates Power-User-Studio zum Bauen von Prompts. Nicht öffentlich, kein SEO, k
 
 ## Kategorien
 
-| Kategorie            | Ausgaben                    | Besonderheit                                                                                                      |
-| -------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Stock & KI-Foto      | Prompt, Negative Prompt     | Batch-Modus (5 Varianten), Stock-Seller (Titel + 25 Keywords, nur Turbo)                                          |
-| Video & Motion       | Prompt, Negative Prompt     | Start-/End-Frame-Logik, Bewegungsintensität                                                                       |
-| Blender-Animation    | Auftrag für Claude          | bpy-Skript oder MCP, API-Regeln je Blender-Version, Bildanzahl aus Dauer × fps, 10 Vorlagen                       |
-| Musik & Songwriting  | Style-Prompt, Lyrics, Titel | 61 Genre-Vorlagen, eigene Lyrics (Claude lässt sie unverändert), Lyrics-Gerüst mit Suno-Metatags, Zähler 200/1000 |
-| Sprache & Voiceover  | Stimm-Anweisung, Sprechtext | Text zu Sprache: Pausen/Betonung je Zieldienst (ElevenLabs, SSML, …)                                              |
-| Coding & Architektur | Auftrag (XML)               | `<auftrag>`, `<kontext>`, `<anforderungen>`, …                                                                    |
-| Texte & Content      | Prompt                      | Textart, Ton, Länge, Bausteine, SEO; Formregeln je Textart, DE/EN                                                 |
-| Universal & Meta     | Prompt                      | Rohe Idee → strukturierter Prompt                                                                                 |
+| Kategorie            | Ausgaben                    | Besonderheit                                                                                                                 |
+| -------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Stock & KI-Foto      | Prompt, Negative Prompt     | Batch-Modus (5 Varianten), Stock-Seller (Titel + 25 Keywords, nur Turbo)                                                     |
+| Video & Motion       | Prompt, Negative Prompt     | Start-/End-Frame-Logik, Bewegungsintensität                                                                                  |
+| Blender-Animation    | Auftrag für Claude          | bpy-Skript oder MCP, API-Regeln je Blender-Version, Bildanzahl aus Dauer × fps, Technik-Erklärvideos und Shorts, 15 Vorlagen |
+| Musik & Songwriting  | Style-Prompt, Lyrics, Titel | 61 Genre-Vorlagen, eigene Lyrics (Claude lässt sie unverändert), Lyrics-Gerüst mit Suno-Metatags, Zähler 200/1000            |
+| Sprache & Voiceover  | Stimm-Anweisung, Sprechtext | Text zu Sprache: Pausen/Betonung je Zieldienst (ElevenLabs, SSML, …)                                                         |
+| Coding & Architektur | Auftrag (XML)               | `<auftrag>`, `<kontext>`, `<anforderungen>`, …                                                                               |
+| Texte & Content      | Prompt                      | Textart, Ton, Länge, Bausteine, SEO; Formregeln je Textart, DE/EN                                                            |
+| Universal & Meta     | Prompt                      | Rohe Idee → strukturierter Prompt                                                                                            |
 
 ### Neue Kategorie ergänzen
 

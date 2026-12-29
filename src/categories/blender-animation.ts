@@ -59,6 +59,29 @@ function apiRules(major: number | null, format: string): string[] {
   return major >= 5 ? modern : legacy
 }
 
+/** Regeln für technische Erklärvideos; leer, wenn keines der Erklär-Felder gesetzt ist. */
+function explainerRules(values: Values): string[] {
+  const principle = beats(str(values, 'principle'))
+  const techniques = list(values, 'techniques')
+  const labels = beats(str(values, 'labels'))
+  if (principle.length + techniques.length + labels.length === 0) return []
+  return [
+    principle.length > 0 && `What the viewer should understand: ${principle.join('; ')}`,
+    techniques.length > 0 && `Show it with: ${techniques.join(', ')}`,
+    labels.length > 0 &&
+      `Text labels, spelled exactly like this: ${labels.map((label) => `"${label}"`).join(', ')}. They face the camera, stay readable on a phone and appear only while their part is being explained.`,
+    'The mechanism must work correctly: connect moving parts with parents, constraints or drivers so that one movement causes the next, with correct pivot points, directions and ratios. Parts must not pass through each other.',
+    'Simplify shapes where it helps, but not the working principle. If you are unsure how the real part is built, tell me instead of inventing it.',
+    'Explain one step at a time, keep each part in the same color throughout and pause briefly after each key moment.',
+  ].filter((rule): rule is string => typeof rule === 'string')
+}
+
+/** Hochformat (Shorts, Reels), erkannt an den Pixelmassen oder am Seitenverhältnis. */
+export function isVertical(format: string): boolean {
+  const size = /(\d+)\s*[×x:]\s*(\d+)/i.exec(format)
+  return size !== null && Number(size[1]) / Number(size[2]) < 0.7
+}
+
 function motionRules(values: Values, frames: number): string[] {
   return [
     `Use frames 1 to ${frames} (frame_start = 1, frame_end = ${frames}) and derive every keyframe from the frame rate, not from hard-coded numbers.`,
@@ -111,12 +134,46 @@ const category: CategoryDef = {
       hint: 'Leer lassen = Claude schlägt einen passenden Ablauf vor.',
     },
     {
+      id: 'principle',
+      type: 'textarea',
+      label: 'Funktionsprinzip (für Erklärvideos)',
+      rows: 3,
+      placeholder:
+        'Was löst was aus? Ein Schritt pro Zeile:\nHebel wird gezogen\nSeilzug spannt sich\nBremsbacken drücken gegen die Trommel',
+      hint: 'Je genauer die Wirkungskette, desto eher stimmt die Technik. Prüfe das Ergebnis fachlich.',
+    },
+    {
+      id: 'techniques',
+      type: 'chips',
+      label: 'Erklärtechniken',
+      options: [
+        'cutaway cross-section through the housing',
+        'transparent housing with visible inner parts',
+        'exploded view with named parts',
+        'highlight the active part and dim the rest',
+        'arrows for force and direction of movement',
+        'color-coded fluid: red for high pressure, blue for return flow',
+        'glowing signal path along the circuit',
+        'slow motion at the key moment',
+        'labels with leader lines',
+      ],
+    },
+    {
+      id: 'labels',
+      type: 'textarea',
+      label: 'Beschriftungen im Bild',
+      rows: 2,
+      placeholder: 'Ein Begriff pro Zeile, z. B.\nSeilzug\nBremsbacke',
+      hint: 'Erscheinen genau in dieser Schreibweise im Video.',
+    },
+    {
       id: 'animation',
       type: 'combo',
       label: 'Animationsart',
       default: 'object animation with keyframes',
       options: [
         'object animation with keyframes',
+        'technical explainer, mechanism in operation',
         'logo reveal',
         'product turntable, constant 360° rotation',
         'animated 3D text',
@@ -136,6 +193,7 @@ const category: CategoryDef = {
       options: [
         'photorealistic, physically based materials',
         'clean studio product look',
+        'clean technical explainer look, neutral background, clear color coding',
         'low poly, flat shaded',
         'clay render, soft matte materials',
         'stylized cartoon with toon shading',
@@ -162,6 +220,7 @@ const category: CategoryDef = {
         'slow dolly in',
         'slow dolly out',
         'orbit around the subject',
+        'from overview to close-up of the mechanism',
         'low angle, rising crane move',
         'tracking shot following the subject',
         'fly-through along a curve path',
@@ -224,6 +283,7 @@ const category: CategoryDef = {
       step: 1,
       default: 6,
       unit: 'Sekunden',
+      hint: 'Längeres Video: pro Szene einen eigenen Auftrag erstellen.',
     },
     {
       id: 'fps',
@@ -353,6 +413,7 @@ const category: CategoryDef = {
         line('Lighting', str(values, 'lighting')),
         line('Effects', effects.join(', ')),
       ]),
+      section('How it works', explainerRules(values).map(bullet)),
       section(
         'Timeline',
         steps.length > 0
@@ -367,6 +428,8 @@ const category: CategoryDef = {
         line('Movement', str(values, 'camera')),
         line('Lens', str(values, 'lens')),
         '- Keep the subject fully in frame unless the timeline says otherwise.',
+        isVertical(str(values, 'format')) &&
+          '- Vertical video: fill the height, and keep labels and key parts away from the right edge and the bottom quarter, where the Shorts buttons and title cover the picture.',
       ]),
       section('Render settings', [
         `- Length: ${seconds} seconds at ${fps} fps = ${frames} frames`,
@@ -394,9 +457,11 @@ const category: CategoryDef = {
       'You are a senior Blender technical artist. You write prompts that a user gives to Claude, which then builds a 3D animation in Blender, either by writing a Python script (bpy) or by controlling Blender through connected tools (MCP).',
       'Your output is the prompt, never the script itself. Do not include Python code beyond the names of properties and functions.',
       'Write the prompt in English, whatever language the user used. Keep names, text that appears in the animation, file paths and color values exactly as given.',
-      'Keep the heading structure of the draft (# Task, # Scene, # Timeline, # Camera, # Render settings, # Animation rules, # Blender Python API, # Requirements, # Delivery, plus # My files if present).',
+      'Keep the heading structure of the draft (# Task, # Scene, # Timeline, # Camera, # Render settings, # Animation rules, # Blender Python API, # Requirements, # Delivery, plus # How it works and # My files if present).',
       'Make the scene buildable: describe each object by its shape, approximate size in meters, position, material values (base color, metallic, roughness, emission) and how it can be made from primitives, curves, text objects, modifiers or Geometry Nodes. Avoid anything that needs hand sculpting or external assets the user did not list.',
       'Turn the timeline into beats with start and end times and the matching frame numbers. Beats must cover the whole length without exceeding it. For each beat say what moves, along which axis, from which value to which value, and with which easing.',
+      'If the draft contains "# How it works", this is a technical explainer. Turn the working principle into a cause-and-effect chain that matches the timeline: for each step name the driving part, the driven part, the type of joint or link, the axis and the direction. Assign one color per part or function. Keep the labels exactly as written and do not translate them. Correct obvious technical errors openly in the prompt, and mark anything about the real construction that you are not sure of as "to be confirmed" instead of inventing it.',
+      'For vertical videos, show the most interesting movement within the first two seconds.',
       'Apply animation principles where they fit: anticipation, overlap, settling, one clear focus at a time. The camera and the subject should not compete.',
       'Keep length, frame rate, frame count, resolution, engine, output, loop and all requirements exactly as set. Keep every rule under "Blender Python API" with its exact identifiers; do not add API claims you are not sure about.',
       'If several variants are requested, vary the staging, the timing and the camera work, not the subject or the technical settings.',
