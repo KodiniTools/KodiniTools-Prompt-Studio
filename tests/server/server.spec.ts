@@ -277,9 +277,79 @@ describe('generate', () => {
 })
 
 describe('HTTP', () => {
-  function app(patch: Partial<AppConfig> = {}, anthropic?: MessagesClient) {
-    return createApp({ config: config(patch), store: new FileStore(dir), anthropic })
+  function app(
+    patch: Partial<AppConfig> = {},
+    anthropic?: MessagesClient,
+    geminiFetch?: typeof fetch,
+  ) {
+    return createApp({ config: config(patch), store: new FileStore(dir), anthropic, geminiFetch })
   }
+
+  const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(50, 1)])
+  const analysis = {
+    description: 'Quiet intro, big chorus.',
+    genres: ['Soul'],
+    bpm: 95,
+    key: 'D major',
+    instruments: ['piano'],
+    traits: [],
+    vocals: 'warm female alto',
+    language: 'English',
+    emotions: ['tender'],
+    production: 'warm analog production',
+  }
+  const upload = (a: ReturnType<typeof app>, body: Buffer, type = 'audio/mpeg') =>
+    request(a)
+      .post('/api/ai/listen')
+      .set('Authorization', AUTH)
+      .set('Content-Type', type)
+      .send(body)
+  const gemini = (status: number, body: unknown) =>
+    vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }))
+
+  it('MP3: schickt die Datei an Gemini und liefert die Analyse', async () => {
+    const fetchMock = gemini(200, {
+      candidates: [
+        {
+          content: {
+            parts: [{ text: 'denkt', thought: true }, { text: JSON.stringify(analysis) }],
+          },
+        },
+      ],
+    })
+    const res = await upload(app({ geminiApiKey: 'geheim' }, undefined, fetchMock), mp3)
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual(analysis)
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(String(url)).toContain('/models/gemini-3.8-flash:generateContent')
+    expect(String(url)).not.toContain('geheim')
+    const sent = JSON.parse(String(init?.body))
+    expect(sent.contents[0].parts[0].inlineData.data).toBe(mp3.toString('base64'))
+  })
+
+  it('MP3: verlangt Anmeldung, Key und eine echte MP3 in erlaubter Grösse', async () => {
+    const fetchMock = gemini(200, {})
+    const a = app({ geminiApiKey: 'k' }, undefined, fetchMock)
+    expect((await request(a).post('/api/ai/listen').send('x')).status).toBe(401)
+    expect((await upload(app(), mp3)).status).toBe(503)
+    expect((await upload(a, Buffer.from('RIFF....WAVE'))).status).toBe(400)
+    expect((await upload(a, mp3, 'text/plain')).status).toBe(400)
+    expect((await upload(a, Buffer.alloc(15 * 1024 * 1024, 1))).status).toBe(413)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('MP3: übersetzt Fehler von Gemini', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const run = (status: number, body: unknown) =>
+      upload(app({ geminiApiKey: 'k' }, undefined, gemini(status, body)), mp3)
+    const invalid = await run(400, [{ error: { details: [{ reason: 'API_KEY_INVALID' }] } }])
+    expect(invalid.status).toBe(502)
+    expect(invalid.body.error).toContain('GEMINI_API_KEY ist ungültig')
+    expect((await run(429, {})).body.error).toContain('Ratenlimit')
+    expect((await run(200, { promptFeedback: { blockReason: 'OTHER' } })).status).toBe(422)
+    const broken = { candidates: [{ content: { parts: [{ text: '{"genres":1}' }] } }] }
+    expect((await run(200, broken)).status).toBe(502)
+  })
 
   it('schützt alles ausser /health mit Basic Auth', async () => {
     const a = app()
@@ -365,6 +435,7 @@ describe('HTTP', () => {
     expect((await request(a).get('/api/status').set('Authorization', AUTH)).body).toEqual({
       aiConfigured: true,
       model: 'claude-sonnet-5-5',
+      listenConfigured: false,
     })
   })
 

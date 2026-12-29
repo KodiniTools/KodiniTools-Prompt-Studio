@@ -30,6 +30,9 @@ async function main(): Promise<void> {
       `[prompt-studio] Passwortschutz: ${config.authDisabled ? 'AUS (nur Entwicklung)' : 'an'}`,
     )
     console.log(`[prompt-studio] Turbo: ${anthropic ? config.model : 'aus (kein API-Key)'}`)
+    console.log(
+      `[prompt-studio] MP3-Analyse: ${config.geminiApiKey ? config.geminiModel : 'aus (kein GEMINI_API_KEY)'}`,
+    )
   })
 
   const shutdown = (): void => {

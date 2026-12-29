@@ -12,6 +12,10 @@ Privates Power-User-Studio zum Bauen von Prompts. Nicht öffentlich, kein SEO, k
   `localStorage` (gleiche Domain) an den KodiniTools Text-Editor übergeben, der ihn in seinem
   KI-Panel als Anweisung öffnet. Ziel-URL: `VITE_TEXTEDITOR_URL` (Standard `/texteditor-ki/app`),
   Details in `src/lib/textEditor.ts`.
+- **MP3 als Vorlage:** „MP3 hochladen“ bei Musik & Songwriting schickt die Datei (bis 14 MB) über
+  den Server an Google Gemini, das Beschreibung, Genre, Tempo, Tonart, Instrumente, Gesang und
+  Stimmung zurückgibt. Eigene Lyrics bleiben unberührt, der Server speichert die Datei nicht.
+  Braucht `GEMINI_API_KEY` in der `.env`; das Modell steht in `GEMINI_MODEL`.
 - **Bild aus der Bildergalerie:** Der Video-Test der Bildergalerie öffnet
   `/promptgenerator/?handoff=bildergalerie` und legt Bild (JPEG, max. 1280 px), Titel,
   Beschreibung und Zielmodell im gemeinsamen `localStorage` ab. Das Studio öffnet damit
@@ -152,6 +156,15 @@ sed -i '/PORT: 3018: BILD-STUDIO-APP/i\    include /etc/nginx/snippets/promptgen
 nginx -t && systemctl reload nginx || { cp /root/nginx-kodinitools.com.bak-promptstudio "$F"; echo "FEHLER - ZURUECKGESETZT"; }
 ```
 
+**Bestehende Installation, einmalig für den MP3-Upload** (das alte Limit von 5 MB reicht nicht):
+
+```bash
+S=/etc/nginx/snippets/promptgenerator.conf
+cp "$S" /root/promptgenerator.conf.bak-mp3
+sed -i 's/client_max_body_size 5m;/client_max_body_size 15m;/' "$S"
+nginx -t && systemctl reload nginx || { cp /root/promptgenerator.conf.bak-mp3 "$S"; echo "FEHLER - ZURUECKGESETZT"; }
+```
+
 ### 4. Kontrolle
 
 ```bash
@@ -195,6 +208,8 @@ Wiederherstellen: `cp data/backups/store-<zeit>.json data/store.json && pm2 rest
 
 - **Der Turbo-Aufruf gegen die echte Anthropic-API ist nicht live getestet**, nur gegen einen
   nachgebildeten Client. Request-Form und Fehlerbehandlung folgen der Dokumentation.
+- **Die MP3-Analyse ist nicht mit einem echten Gemini-Key getestet**, nur gegen eine nachgebildete
+  Antwort. Tempo und Tonart schätzt das Modell, sie sind nicht gemessen.
 - **`deploy.ps1` ist nicht auf Windows ausgeführt worden.** Es setzt `npm`, `tar`, `ssh` und `scp`
   im Pfad voraus (bei Windows 10/11 vorhanden).
 - **Keyword-Anzahl:** Das JSON-Schema kann „genau 25“ nicht erzwingen. Der Server prüft nach,

@@ -13,6 +13,7 @@ export class ApiError extends Error {
 
 export interface RequestOptions {
   method?: 'GET' | 'PUT' | 'POST'
+  /** Blob/File geht unverändert raus, alles andere als JSON. */
   body?: unknown
   timeoutMs?: number
   signal?: AbortSignal
@@ -25,6 +26,7 @@ function messageFor(status: number, body: unknown): string {
     if (typeof e === 'string' && e !== '') return e
   }
   if (status === 401) return 'Anmeldung erforderlich. Seite neu laden.'
+  if (status === 413) return 'Die Datei ist zu gross für den Server (Nginx-Limit).'
   return `Anfrage fehlgeschlagen (${status}).`
 }
 
@@ -36,12 +38,16 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   const signals: AbortSignal[] = [AbortSignal.timeout(options.timeoutMs ?? 15_000)]
   if (options.signal) signals.push(options.signal)
 
+  const { body: payload } = options
+  const isBlob = payload instanceof Blob
+  const type = isBlob ? payload.type || 'application/octet-stream' : 'application/json'
+
   let response: Response
   try {
     response = await fetch(path, {
       method: options.method ?? 'GET',
-      headers: options.body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      headers: payload === undefined ? undefined : { 'Content-Type': type },
+      body: payload === undefined ? undefined : isBlob ? payload : JSON.stringify(payload),
       signal: AbortSignal.any(signals),
       keepalive: options.keepalive,
       credentials: 'same-origin',
