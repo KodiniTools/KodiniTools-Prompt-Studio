@@ -5,11 +5,12 @@ import FieldForm from './components/FieldForm.vue'
 import LibraryPanel from './components/LibraryPanel.vue'
 import PreviewPane from './components/PreviewPane.vue'
 import SavedDrawer from './components/SavedDrawer.vue'
+import SongUpload from './components/SongUpload.vue'
 import { takeGalleryHandoff } from './lib/galleryHandoff'
 import { notice, notify } from './lib/notice'
 import { copyText } from './lib/text'
 import { useLibraryStore } from './stores/library'
-import { useStudioStore, VIDEO_CATEGORY } from './stores/studio'
+import { MUSIC_CATEGORY, useStudioStore, VIDEO_CATEGORY } from './stores/studio'
 
 const studio = useStudioStore()
 const library = useLibraryStore()
@@ -189,6 +190,7 @@ onBeforeUnmount(() => {
               Entfernen
             </button>
           </figure>
+          <SongUpload v-if="studio.categoryId === MUSIC_CATEGORY" />
           <FieldForm />
           <hr class="border-line" />
           <LibraryPanel />

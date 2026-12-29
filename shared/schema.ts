@@ -127,6 +127,23 @@ export const generateResponseSchema = z.object({
   model: z.string(),
 })
 
+/** Was Gemini beim Anhören eines Songs erkennt. Leere Werte heissen „nicht erkannt“. */
+const heard = z.string().transform((s) => s.slice(0, 200))
+const heardList = z.array(heard).transform((a) => a.slice(0, 10))
+export const songAnalysisSchema = z.object({
+  description: z.string().transform((s) => s.slice(0, 2_000)),
+  genres: heardList,
+  bpm: z.number().finite(),
+  key: heard,
+  instruments: heardList,
+  traits: heardList,
+  vocals: heard,
+  language: heard,
+  emotions: heardList,
+  production: heard,
+})
+
+export type SongAnalysis = z.infer<typeof songAnalysisSchema>
 export type Section = z.infer<typeof sectionSchema>
 export type FieldValue = z.infer<typeof fieldValueSchema>
 export type Values = z.infer<typeof valuesSchema>

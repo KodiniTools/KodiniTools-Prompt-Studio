@@ -54,6 +54,11 @@ function isInstrumental(values: Values): boolean {
   return str(values, 'language') === 'Instrumental'
 }
 
+/** Eigener Songtext im Feld „Eigene Lyrics“ oder im Lyrics-Gerüst. */
+export function hasOwnLyrics(values: Values): boolean {
+  return ownLyrics(values) !== '' || sections(values, 'structure').some((s) => s.text.trim() !== '')
+}
+
 /** Freitext auf eine Zeile bringen, damit er in die Komma-Liste des Style-Prompts passt. */
 function inline(text: string): string {
   return commaJoin(text.split('\n').map((line) => line.trim().replace(/[.,;\s]+$/, '')))
@@ -319,9 +324,7 @@ const category: CategoryDef = {
   })),
   lockedOutputs: (values) => {
     if (!bool(values, 'keepLyrics') || isInstrumental(values)) return []
-    const hasText =
-      ownLyrics(values) !== '' || sections(values, 'structure').some((s) => s.text.trim() !== '')
-    return hasText ? ['lyrics'] : []
+    return hasOwnLyrics(values) ? ['lyrics'] : []
   },
   build: (values) => {
     const instrumental = isInstrumental(values)

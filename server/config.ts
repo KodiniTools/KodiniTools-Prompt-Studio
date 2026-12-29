@@ -7,6 +7,8 @@ export interface AppConfig {
   distDir: string
   anthropicApiKey: string
   model: string
+  geminiApiKey: string
+  geminiModel: string
   aiMaxTokens: number
   aiTimeoutMs: number
   authUser: string
@@ -51,6 +53,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, cwd = process.c
     distDir: path.resolve(cwd, 'dist'),
     anthropicApiKey: (env.ANTHROPIC_API_KEY ?? '').trim(),
     model: env.ANTHROPIC_MODEL?.trim() || 'claude-sonnet-5-5',
+    geminiApiKey: (env.GEMINI_API_KEY ?? '').trim(),
+    geminiModel: env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
     aiMaxTokens: int(env.AI_MAX_TOKENS, 8000, 'AI_MAX_TOKENS'),
     aiTimeoutMs: int(env.AI_TIMEOUT_MS, 120_000, 'AI_TIMEOUT_MS'),
     authUser,

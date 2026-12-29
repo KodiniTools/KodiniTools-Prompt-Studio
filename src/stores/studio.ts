@@ -1,6 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, watch } from 'vue'
-import type { GenerateRequest, GenerateResponse, SavedPrompt, StockMeta } from '../../shared/schema'
+import { MAX_SONG_MB } from '../../shared/defaults'
+import type {
+  GenerateRequest,
+  GenerateResponse,
+  SavedPrompt,
+  SongAnalysis,
+  StockMeta,
+} from '../../shared/schema'
 import { categories, getCategory } from '../categories'
 import {
   bool,
@@ -12,6 +19,7 @@ import {
 } from '../categories/helpers'
 import { api } from '../lib/api'
 import type { GalleryHandoff, ReferenceImage } from '../lib/galleryHandoff'
+import { songToValues } from '../lib/songAnalysis'
 import { newId } from '../lib/text'
 import type { CategoryDef, FieldValue, Outputs, Values, Variant } from '../types'
 import { useLibraryStore } from './library'
@@ -20,6 +28,9 @@ const DRAFT_KEY = 'prompt-studio.draft.v1'
 
 /** Kategorie, in der ein Bild aus der Bildergalerie an Claude geht. */
 export const VIDEO_CATEGORY = 'video-motion'
+
+/** Kategorie, die eine hochgeladene MP3 auswerten kann. */
+export const MUSIC_CATEGORY = 'suno-music'
 
 interface Draft {
   categoryId: string
@@ -79,6 +90,13 @@ export const useStudioStore = defineStore('studio', () => {
   /** Bild aus der Bildergalerie; geht im Turbo-Modus der Kategorie VIDEO_CATEGORY an Claude. */
   const referenceImage = ref<ReferenceImage | null>(null)
   let controller: AbortController | undefined
+
+  const listenConfigured = ref(false)
+  const listening = ref(false)
+  const songError = ref('')
+  /** Zuletzt ausgewerteter Song mit den überschriebenen Werten für „Rückgängig“. */
+  const song = ref<{ name: string; previous: Values } | null>(null)
+  let songController: AbortController | undefined
 
   const category = computed<CategoryDef>(() => getCategory(categoryId.value) ?? first)
   const values = computed<Values>(
@@ -179,6 +197,11 @@ export const useStudioStore = defineStore('studio', () => {
     turboByCategory[category.value.id] = undefined
     selectedByCategory[category.value.id] = 'instant'
     error.value = ''
+    if (category.value.id === MUSIC_CATEGORY) {
+      songController?.abort()
+      song.value = null
+      songError.value = ''
+    }
   }
 
   function selectVariant(key: string): void {
@@ -227,6 +250,64 @@ export const useStudioStore = defineStore('studio', () => {
     referenceImage.value = null
   }
 
+  /* ---------- Song als Vorlage (MP3) ---------- */
+
+  function patchMusic(patch: Values): void {
+    valuesByCategory[MUSIC_CATEGORY] = { ...valuesByCategory[MUSIC_CATEGORY], ...patch }
+    selectedByCategory[MUSIC_CATEGORY] = 'instant'
+  }
+
+  /** Lässt Gemini die MP3 anhören und füllt die Musikfelder. Gibt true bei Erfolg zurück. */
+  async function analyzeSong(file: File): Promise<boolean> {
+    if (listening.value) return false
+    songError.value = ''
+    if (!/\.mp3$/i.test(file.name) && !/^audio\/(mpeg|mp3)$/.test(file.type)) {
+      songError.value = 'Bitte eine MP3-Datei wählen.'
+      return false
+    }
+    if (file.size > MAX_SONG_MB * 1024 * 1024) {
+      songError.value = `Die Datei ist zu gross (höchstens ${MAX_SONG_MB} MB).`
+      return false
+    }
+
+    listening.value = true
+    const current = new AbortController()
+    songController = current
+    try {
+      const result = await api<SongAnalysis>('api/ai/listen', {
+        method: 'POST',
+        body: new Blob([file], { type: 'audio/mpeg' }),
+        timeoutMs: 180_000,
+        signal: current.signal,
+      })
+      if (current.signal.aborted) return false
+      const before = valuesByCategory[MUSIC_CATEGORY] ?? {}
+      const patch = songToValues(result, before)
+      const previous = Object.fromEntries(
+        Object.keys(patch).flatMap((k) => (before[k] === undefined ? [] : [[k, before[k]]])),
+      ) as Values
+      patchMusic(patch)
+      song.value = { name: file.name, previous }
+      return true
+    } catch (err) {
+      if (!current.signal.aborted) songError.value = (err as Error).message
+      return false
+    } finally {
+      listening.value = false
+      songController = undefined
+    }
+  }
+
+  function cancelSong(): void {
+    songController?.abort()
+  }
+
+  function undoSong(): void {
+    if (!song.value) return
+    patchMusic(song.value.previous)
+    song.value = null
+  }
+
   /* ---------- Verlauf / Favoriten ---------- */
 
   function snapshot(): SavedPrompt {
@@ -270,9 +351,14 @@ export const useStudioStore = defineStore('studio', () => {
 
   async function loadStatus(): Promise<void> {
     try {
-      const status = await api<{ aiConfigured: boolean; model: string }>('api/status')
+      const status = await api<{
+        aiConfigured: boolean
+        model: string
+        listenConfigured: boolean
+      }>('api/status')
       aiConfigured.value = status.aiConfigured
       model.value = status.model
+      listenConfigured.value = status.listenConfigured
     } catch {
       aiConfigured.value = false
     }
@@ -365,6 +451,13 @@ export const useStudioStore = defineStore('studio', () => {
     model,
     focusedField,
     referenceImage,
+    listenConfigured,
+    listening,
+    song,
+    songError,
+    analyzeSong,
+    cancelSong,
+    undoSong,
     applyGalleryHandoff,
     clearReferenceImage,
     selectCategory,

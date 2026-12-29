@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyStore, HISTORY_LIMIT } from '../../shared/defaults'
-import type { GenerateResponse, SavedPrompt, StoreDoc } from '../../shared/schema'
+import type { GenerateResponse, SavedPrompt, SongAnalysis, StoreDoc } from '../../shared/schema'
 import { useLibraryStore } from '../../src/stores/library'
 import { useStudioStore } from '../../src/stores/studio'
 
@@ -251,6 +251,63 @@ describe('studio', () => {
     studio.setValue('keepLyrics', false)
     await studio.runTurbo()
     expect(requested).toEqual(['style', 'lyrics', 'title'])
+  })
+
+  it('MP3: füllt die Musikfelder, schützt eigene Lyrics und lässt sich rückgängig machen', async () => {
+    const analysis: SongAnalysis = {
+      description: 'Quiet intro, big chorus.',
+      genres: ['Soul', 'Soul '],
+      bpm: 95,
+      key: '',
+      instruments: ['piano'],
+      traits: [],
+      vocals: '',
+      language: 'Instrumental',
+      emotions: ['tender'],
+      production: 'warm mix',
+    }
+    let type: string | undefined
+    mockFetch((_url, init) => {
+      type = (init?.headers as Record<string, string>)['Content-Type']
+      return { body: analysis }
+    })
+    const studio = useStudioStore()
+    studio.selectCategory('suno-music')
+    studio.setValue('ownLyrics', 'Meine Zeile')
+    studio.setValue('description', 'meine Beschreibung')
+    studio.setValue('key', 'A minor')
+    const before = JSON.parse(JSON.stringify(studio.values))
+    expect(await studio.analyzeSong(new File(['ID3x'], 'song.mp3'))).toBe(true)
+    expect(type).toBe('audio/mpeg')
+    expect(studio.values).toMatchObject({
+      description: 'Quiet intro, big chorus.',
+      genres: ['Soul'],
+      bpm: 96,
+      key: 'A minor',
+      language: 'English',
+      ownLyrics: 'Meine Zeile',
+    })
+    expect(studio.outputs.lyrics).toBe('Meine Zeile')
+    studio.undoSong()
+    expect(studio.values).toEqual(before)
+
+    studio.setValue('ownLyrics', '')
+    await studio.analyzeSong(new File(['ID3x'], 'song.mp3'))
+    expect(studio.values.language).toBe('Instrumental')
+  })
+
+  it('MP3: lehnt andere und zu grosse Dateien ab und zeigt Serverfehler', async () => {
+    const fetchMock = mockFetch(() => ({ status: 502, body: { error: 'Gemini kaputt' } }))
+    const studio = useStudioStore()
+    expect(await studio.analyzeSong(new File(['x'], 'a.wav', { type: 'audio/wav' }))).toBe(false)
+    expect(studio.songError).toContain('MP3')
+    const big = new File([new Uint8Array(15 * 1024 * 1024)], 'a.mp3')
+    expect(await studio.analyzeSong(big)).toBe(false)
+    expect(studio.songError).toContain('14 MB')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(await studio.analyzeSong(new File(['x'], 'a.mp3'))).toBe(false)
+    expect(studio.songError).toBe('Gemini kaputt')
+    expect(studio.listening).toBe(false)
   })
 
   it('Turbo: zeigt Serverfehler und startet nicht ohne Inhalt', async () => {

@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
+import { MAX_SONG_MB } from '../shared/defaults'
 import { generateRequestSchema, storeSchema } from '../shared/schema'
 import { AiError, generate, type MessagesClient } from './ai'
 import { basicAuth } from './auth'
 import type { AppConfig } from './config'
+import { isMp3, listen } from './listen'
 import { ConflictError, CorruptStoreError, type FileStore } from './store'
 
 export interface AppDeps {
@@ -12,6 +14,8 @@ export interface AppDeps {
   store: FileStore
   /** Fehlt der Client (kein API-Key), antwortet der Turbo-Endpunkt mit 503. */
   anthropic?: MessagesClient
+  /** Ersetzt den Aufruf bei Gemini in Tests. */
+  geminiFetch?: typeof fetch
 }
 
 const MAX_CONCURRENT_AI = 2
@@ -23,7 +27,7 @@ function firstIssue(error: { issues: Array<{ path: PropertyKey[]; message: strin
   return where ? `${where}: ${issue.message}` : issue.message
 }
 
-export function createApp({ config, store, anthropic }: AppDeps): Express {
+export function createApp({ config, store, anthropic, geminiFetch }: AppDeps): Express {
   const app = express()
   app.disable('x-powered-by')
   app.set('trust proxy', 1) // hinter Nginx: req.ip = echte Client-Adresse
@@ -48,7 +52,11 @@ export function createApp({ config, store, anthropic }: AppDeps): Express {
   app.use(express.json({ limit: '4mb' }))
 
   app.get('/api/status', (_req, res) => {
-    res.json({ aiConfigured: anthropic !== undefined, model: config.model })
+    res.json({
+      aiConfigured: anthropic !== undefined,
+      model: config.model,
+      listenConfigured: config.geminiApiKey !== '',
+    })
   })
 
   app.get('/api/store', async (_req, res) => {
@@ -114,6 +122,43 @@ export function createApp({ config, store, anthropic }: AppDeps): Express {
       running--
     }
   })
+
+  app.post(
+    '/api/ai/listen',
+    (_req, res, next) => {
+      if (config.geminiApiKey !== '') return next()
+      res.status(503).json({ error: 'MP3-Analyse ist aus: GEMINI_API_KEY fehlt in der .env.' })
+    },
+    express.raw({ type: ['audio/mpeg', 'audio/mp3'], limit: `${MAX_SONG_MB}mb` }),
+    async (req, res) => {
+      if (!Buffer.isBuffer(req.body) || !isMp3(req.body)) {
+        res.status(400).json({ error: 'Die Datei ist keine MP3.' })
+        return
+      }
+      if (running >= MAX_CONCURRENT_AI) {
+        res.status(429).json({ error: 'Es laufen bereits zwei KI-Anfragen.' })
+        return
+      }
+      const controller = new AbortController()
+      res.on('close', () => {
+        if (!res.writableEnded) controller.abort()
+      })
+      running++
+      try {
+        res.json(
+          await listen(req.body, {
+            apiKey: config.geminiApiKey,
+            model: config.geminiModel,
+            timeoutMs: config.aiTimeoutMs,
+            signal: controller.signal,
+            fetch: geminiFetch,
+          }),
+        )
+      } finally {
+        running--
+      }
+    },
+  )
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Nicht gefunden.' })
