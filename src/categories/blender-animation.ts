@@ -2,6 +2,10 @@ import type { CategoryDef, Values } from '../types'
 import { bool, list, num, sentence, str } from './helpers'
 import { BLENDER_TEMPLATES } from './tables/blender-templates'
 
+/** Startwert, im Formular änderbar. */
+const CHANNEL =
+  'YouTube-Kanal „Technik einfach erklärt“: kurze, verständliche 3D-Erklärvideos und Shorts für neugierige Laien, Technik-Fans und Handwerker. Themen: Fahrzeugtechnik (Handbremse, Zentralverriegelung, Sensoren), Baumaschinen und Hydraulik (Pendelachssperre, Ventile, Antriebe), Elektronik und Alltag (Fernbedienung, Schaltungen, Haushaltsgeräte).'
+
 const SCRIPT_MODE = 'Python-Skript (bpy) zum Einfügen'
 const MCP_MODE = 'Claude steuert Blender direkt (MCP)'
 
@@ -357,6 +361,15 @@ const category: CategoryDef = {
       ],
     },
     {
+      id: 'channel',
+      type: 'textarea',
+      label: 'Kanal & Zielgruppe',
+      rows: 4,
+      default: CHANNEL,
+      hint: 'Daran richtet Claude Themenvorschläge und das Ausfüllen aus. Steht nicht im Auftrag.',
+      inBrief: () => false,
+    },
+    {
       id: 'extra',
       type: 'textarea',
       label: 'Weitere Wünsche',
@@ -364,6 +377,43 @@ const category: CategoryDef = {
       placeholder: 'Was sonst noch wichtig ist oder vermieden werden soll.',
     },
   ],
+  autofill: {
+    fields: [
+      'idea',
+      'timeline',
+      'principle',
+      'techniques',
+      'labels',
+      'animation',
+      'style',
+      'materials',
+      'camera',
+      'lens',
+      'lighting',
+      'effects',
+      'duration',
+      'loop',
+    ],
+    contextField: 'channel',
+    placeholder: 'z. B. Zentralverriegelung (oder leer lassen)',
+    choice: {
+      field: 'format',
+      label: 'Bildformat',
+      options: [
+        { label: 'Video (16:9)', value: '1920 × 1080 (16:9)' },
+        { label: 'Short (9:16)', value: '1080 × 1920 (9:16)' },
+      ],
+    },
+    guide: [
+      'The form describes one 3D animation that is built in Blender from simple geometry by a script. Think like an engineer and a director of explainer videos.',
+      'Topics are single mechanisms or devices whose working principle can be shown by visible movement or flow. Leave out anything that needs realistic people or animals.',
+      'Technical correctness comes first: describe how the device really works, name the common design if there are several, and leave out details you are not sure of.',
+      'Write idea, timeline, principle, labels and materials in German with Swiss spelling (ss instead of ß). Copy listed values in English exactly as given.',
+      'idea: two or three sentences on what is visible, its parts, and from which side. timeline: one beat per line in the form "0–4 s: …", covering the whole duration. principle: the chain of cause and effect, one step per line. labels: three to six short part names, one per line. materials: one color with hex code per functional part.',
+      'If the topic is not a technical one (for example a logo or a title), leave principle, techniques and labels empty.',
+      'duration: 15 to 30 seconds for explainers, shorter for logos and titles. effects: only if the topic needs them. loop: "yes" only if the user asks for it.',
+    ].join('\n'),
+  },
   outputs: [{ key: 'prompt', label: 'Auftrag für Claude', primary: true }],
   build: (values) => {
     const idea = str(values, 'idea')

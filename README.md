@@ -5,6 +5,9 @@ Privates Power-User-Studio zum Bauen von Prompts. Nicht öffentlich, kein SEO, k
 - **Sofort-Modus:** deterministischer Prompt-Builder im Browser, ohne Netzwerk.
 - **KI-Turbo:** „Mit Claude verfeinern“ erzeugt Varianten über die Anthropic Messages API
   (`output_config.format` mit JSON-Schema). Der API-Key liegt nur in der `.env` auf dem Server.
+- **Thema genügt:** Bei Blender-Animation füllt „Claude füllt alles aus“ aus einem Stichwort (oder ganz ohne)
+  alle Felder; „Themen vorschlagen“ liefert Ideen passend zum Feld „Kanal & Zielgruppe“. Weitere
+  Kategorien bekommen das über `autofill` in ihrer `CategoryDef` (Ablauf in `src/lib/autofill.ts`).
 - **Persistenz:** Presets, Bausteine, Favoriten und Verlauf liegen in `data/store.json` auf dem
   Server, mit automatischen Backups sowie Export und Import.
 - **Passwortschutz:** Basic Auth im Node-Server selbst. Ohne `AUTH_PASSWORD` startet er nicht.

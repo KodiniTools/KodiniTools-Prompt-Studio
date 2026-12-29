@@ -88,6 +88,23 @@ export interface CategoryTemplate {
   values: Values
 }
 
+/** „Claude füllt alles aus“: ein kurzes Thema genügt, Claude setzt die Felder. */
+export interface AutofillDef {
+  /** Felder, die Claude ausfüllt. Alle anderen bleiben, wie sie sind. */
+  fields: readonly string[]
+  /** Fachanweisung für Claude (englisch), auch für Themenvorschläge. */
+  guide: string
+  placeholder: string
+  /** Feld mit Hintergrund (z. B. Kanal, Zielgruppe), das Claude mitgegeben wird. */
+  contextField?: string
+  /** Eine Entscheidung, die der Nutzer vorab per Klick trifft, z. B. das Bildformat. */
+  choice?: {
+    field: string
+    label: string
+    options: ReadonlyArray<{ label: string; value: string }>
+  }
+}
+
 export interface CategoryDef {
   id: string
   label: string
@@ -111,6 +128,7 @@ export interface CategoryDef {
   templates?: readonly CategoryTemplate[]
   /** Beschriftung der Vorlagen-Auswahl. */
   templateLabel?: string
+  autofill?: AutofillDef
   /** Schaltet die Option „Titel + 25 Keywords“ im Turbo-Modus frei. */
   stockSeller?: boolean
   ai: {

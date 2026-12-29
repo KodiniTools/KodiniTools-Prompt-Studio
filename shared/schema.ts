@@ -3,7 +3,7 @@
  * Der Server validiert jede Eingabe mit diesen Schemas; der Client nutzt nur die Typen.
  */
 import { z } from 'zod'
-import { HISTORY_LIMIT, MAX_VARIANTS, SCHEMA_VERSION } from './defaults'
+import { HISTORY_LIMIT, MAX_OUTPUTS, MAX_VARIANTS, SCHEMA_VERSION } from './defaults'
 
 export { emptyStore, HISTORY_LIMIT, KEYWORD_COUNT, MAX_VARIANTS, SCHEMA_VERSION } from './defaults'
 
@@ -100,7 +100,7 @@ export const generateRequestSchema = z.object({
   categoryId: id,
   system: z.string().min(1).max(8_000),
   brief: z.string().min(1).max(30_000),
-  outputs: z.array(outputSpecSchema).min(1).max(8),
+  outputs: z.array(outputSpecSchema).min(1).max(MAX_OUTPUTS),
   variantCount: z.number().int().min(1).max(MAX_VARIANTS),
   stockSeller: z.boolean(),
   image: referenceImageSchema.optional(),
@@ -112,7 +112,9 @@ export const modelResponseSchema = z.object({
     .array(
       z.object({
         label: z.string().max(120),
-        outputs: z.array(z.object({ key: z.string().max(40), text: longText })).max(16),
+        outputs: z
+          .array(z.object({ key: z.string().max(40), text: longText }))
+          .max(MAX_OUTPUTS * 2),
       }),
     )
     .max(20),
