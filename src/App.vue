@@ -6,6 +6,7 @@ import LibraryPanel from './components/LibraryPanel.vue'
 import PreviewPane from './components/PreviewPane.vue'
 import SavedDrawer from './components/SavedDrawer.vue'
 import SongUpload from './components/SongUpload.vue'
+import TopicFill from './components/TopicFill.vue'
 import { takeGalleryHandoff } from './lib/galleryHandoff'
 import { notice, notify } from './lib/notice'
 import { copyText } from './lib/text'
@@ -191,6 +192,7 @@ onBeforeUnmount(() => {
             </button>
           </figure>
           <SongUpload v-if="studio.categoryId === MUSIC_CATEGORY" />
+          <TopicFill />
           <FieldForm />
           <hr class="border-line" />
           <LibraryPanel />

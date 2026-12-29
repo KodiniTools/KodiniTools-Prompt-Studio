@@ -18,6 +18,7 @@ import {
   withDefaults,
 } from '../categories/helpers'
 import { api } from '../lib/api'
+import { fillRequest, fillToValues, topicsRequest } from '../lib/autofill'
 import type { GalleryHandoff, ReferenceImage } from '../lib/galleryHandoff'
 import { songToValues } from '../lib/songAnalysis'
 import { newId } from '../lib/text'
@@ -98,6 +99,14 @@ export const useStudioStore = defineStore('studio', () => {
   const song = ref<{ name: string; previous: Values } | null>(null)
   let songController: AbortController | undefined
 
+  /** Thema, Vorschläge und Stand vor dem Ausfüllen, je Kategorie. */
+  const topicByCategory = reactive<Record<string, string>>({})
+  const topicsByCategory = reactive<Record<string, string[]>>({})
+  const beforeFill = reactive<Record<string, Values | undefined>>({})
+  const filling = ref<'fields' | 'topics' | null>(null)
+  const fillError = ref('')
+  let fillController: AbortController | undefined
+
   const category = computed<CategoryDef>(() => getCategory(categoryId.value) ?? first)
   const values = computed<Values>(
     () => valuesByCategory[category.value.id] ?? defaultValues(category.value),
@@ -165,6 +174,7 @@ export const useStudioStore = defineStore('studio', () => {
     if (!getCategory(id)) return
     categoryId.value = id
     error.value = ''
+    fillError.value = ''
     focusedField.value = null
   }
 
@@ -197,6 +207,10 @@ export const useStudioStore = defineStore('studio', () => {
     turboByCategory[category.value.id] = undefined
     selectedByCategory[category.value.id] = 'instant'
     error.value = ''
+    fillController?.abort()
+    fillError.value = ''
+    topicByCategory[category.value.id] = ''
+    beforeFill[category.value.id] = undefined
     if (category.value.id === MUSIC_CATEGORY) {
       songController?.abort()
       song.value = null
@@ -306,6 +320,101 @@ export const useStudioStore = defineStore('studio', () => {
     if (!song.value) return
     patchMusic(song.value.previous)
     song.value = null
+  }
+
+  /* ---------- Thema: Claude füllt alles aus ---------- */
+
+  const topic = computed({
+    get: () => topicByCategory[category.value.id] ?? '',
+    set: (value: string) => {
+      topicByCategory[category.value.id] = value
+    },
+  })
+  const topics = computed(() => topicsByCategory[category.value.id] ?? [])
+  const canUndoFill = computed(() => beforeFill[category.value.id] !== undefined)
+
+  /** Motive aus Verlauf und Favoriten sowie letzte Vorschläge, damit nichts doppelt kommt. */
+  function usedTopics(cat: CategoryDef): string[] {
+    const main = cat.autofill?.fields[0] ?? ''
+    const saved = [...library.doc.history, ...library.doc.favorites]
+      .filter((e) => e.categoryId === cat.id)
+      .map((e) => e.values[main])
+    return [...(topicsByCategory[cat.id] ?? []), ...saved].filter(
+      (x): x is string => typeof x === 'string',
+    )
+  }
+
+  /** Gemeinsamer Ablauf für Ausfüllen und Vorschläge; null bei Fehler oder Abbruch. */
+  async function askFill(
+    kind: 'fields' | 'topics',
+    cat: CategoryDef,
+    request: GenerateRequest,
+  ): Promise<Outputs | null> {
+    filling.value = kind
+    fillError.value = ''
+    const current = new AbortController()
+    fillController = current
+    try {
+      const result = await api<GenerateResponse>('api/ai/generate', {
+        method: 'POST',
+        body: request,
+        timeoutMs: 180_000,
+        signal: current.signal,
+      })
+      return current.signal.aborted ? null : (result.variants[0]?.outputs ?? {})
+    } catch (err) {
+      if (!current.signal.aborted && categoryId.value === cat.id)
+        fillError.value = (err as Error).message
+      return null
+    } finally {
+      filling.value = null
+      fillController = undefined
+    }
+  }
+
+  /** Füllt das Formular aus dem Thema; ohne Thema wählt Claude eines. Gibt true bei Erfolg zurück. */
+  async function fillFromTopic(): Promise<boolean> {
+    const cat = category.value
+    const main = cat.autofill?.fields[0]
+    if (filling.value || !main) return false
+    const request = fillRequest(cat, values.value, topic.value, usedTopics(cat))
+    const outputs = await askFill('fields', cat, request)
+    if (!outputs) return false
+    const patch = fillToValues(cat, outputs)
+    if (!patch[main]) {
+      fillError.value = 'Claude hat nichts Verwertbares geliefert. Bitte erneut versuchen.'
+      return false
+    }
+    const before = valuesByCategory[cat.id] ?? defaultValues(cat)
+    beforeFill[cat.id] = JSON.parse(JSON.stringify(before)) as Values
+    valuesByCategory[cat.id] = { ...before, ...patch }
+    turboByCategory[cat.id] = undefined // gehört zum vorherigen Thema
+    selectedByCategory[cat.id] = 'instant'
+    return true
+  }
+
+  async function suggestTopics(): Promise<void> {
+    const cat = category.value
+    if (filling.value || !cat.autofill) return
+    const request = topicsRequest(cat, values.value, usedTopics(cat))
+    const outputs = await askFill('topics', cat, request)
+    if (!outputs) return
+    const found = [...new Set(Object.values(outputs).map((t) => t.trim()))].filter(Boolean)
+    if (found.length > 0) topicsByCategory[cat.id] = found
+    else fillError.value = 'Claude hat keine Themen geliefert. Bitte erneut versuchen.'
+  }
+
+  function cancelFill(): void {
+    fillController?.abort()
+  }
+
+  function undoFill(): void {
+    const id = category.value.id
+    const previous = beforeFill[id]
+    if (!previous) return
+    valuesByCategory[id] = previous
+    beforeFill[id] = undefined
+    selectedByCategory[id] = 'instant'
   }
 
   /* ---------- Verlauf / Favoriten ---------- */
@@ -455,6 +564,15 @@ export const useStudioStore = defineStore('studio', () => {
     listening,
     song,
     songError,
+    topic,
+    topics,
+    filling,
+    fillError,
+    canUndoFill,
+    fillFromTopic,
+    suggestTopics,
+    cancelFill,
+    undoFill,
     analyzeSong,
     cancelSong,
     undoSong,

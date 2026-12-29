@@ -26,6 +26,15 @@ export function validateCategory(category: CategoryDef): void {
     if (fieldIds.has(field.id)) throw new Error(`${where}: Feld-ID "${field.id}" doppelt.`)
     fieldIds.add(field.id)
   }
+  const { autofill } = category
+  const referenced = [
+    ...(autofill?.fields ?? []),
+    ...(autofill?.contextField ? [autofill.contextField] : []),
+    ...(autofill?.choice ? [autofill.choice.field] : []),
+  ]
+  for (const id of referenced) {
+    if (!fieldIds.has(id)) throw new Error(`${where}: autofill nennt unbekanntes Feld "${id}".`)
+  }
   const outputKeys = new Set<string>()
   for (const output of category.outputs) {
     if (!OUTPUT_KEY.test(output.key))
