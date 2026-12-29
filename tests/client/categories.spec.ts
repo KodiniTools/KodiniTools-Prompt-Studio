@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { categories, getCategory, validateCategory } from '../../src/categories'
-import { blenderMajor, parseFps } from '../../src/categories/blender-animation'
+import { blenderMajor, isVertical, parseFps } from '../../src/categories/blender-animation'
 import { defaultValues, makeBrief, resolveLimit } from '../../src/categories/helpers'
 import { cleanForSpeech, parsePronunciations } from '../../src/categories/text-to-speech'
 import type { CategoryDef, Values } from '../../src/types'
@@ -649,7 +649,29 @@ describe('Blender-Animation', () => {
       }
     }
     expect(keys).not.toContain('idea')
-    expect(keys).not.toContain('timeline')
+    for (const own of ['timeline', 'principle', 'labels']) expect(keys).not.toContain(own)
+  })
+
+  it('Erklärvideo: Wirkungskette, Techniken und Beschriftungen stehen im Auftrag', () => {
+    const out = build({
+      principle: 'Hebel ziehen\nSeilzug spannt',
+      labels: 'Seilzug\nBremsbacke',
+      techniques: ['labels with leader lines'],
+    })
+    expect(out).toContain('should understand: Hebel ziehen; Seilzug spannt')
+    expect(out).toContain('spelled exactly like this: "Seilzug", "Bremsbacke".')
+    expect(out).toContain('Show it with: labels with leader lines')
+    expect(out).toContain('The mechanism must work correctly')
+    expect(build()).not.toContain('# How it works')
+  })
+
+  it('Hochformat bekommt den Hinweis auf verdeckte Bereiche, Querformat nicht', () => {
+    expect(build({ format: '1080 × 1920 (9:16)' })).toContain('Vertical video')
+    expect(build()).not.toContain('Vertical video')
+    expect(isVertical('9:16')).toBe(true)
+    for (const f of ['1080 × 1080 (1:1)', '1080 × 1350 (4:5)', '16:9', '']) {
+      expect(isVertical(f), f).toBe(false)
+    }
   })
 
   it('hält den System-Prompt innerhalb des Server-Limits', () => {
