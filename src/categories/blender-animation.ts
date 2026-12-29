@@ -1,0 +1,407 @@
+import type { CategoryDef, Values } from '../types'
+import { bool, list, num, sentence, str } from './helpers'
+import { BLENDER_TEMPLATES } from './tables/blender-templates'
+
+const SCRIPT_MODE = 'Python-Skript (bpy) zum Einfügen'
+const MCP_MODE = 'Claude steuert Blender direkt (MCP)'
+
+const DEFAULT_FPS = 30
+
+/** Hauptversion aus „5.3“, „4.5 LTS“, „Blender 5.2“; null, wenn keine erkennbar ist. */
+export function blenderMajor(version: string): number | null {
+  const match = /(\d+)(?:\.\d+)?/.exec(version)
+  return match ? Number(match[1]) : null
+}
+
+/** Bildrate aus Freitext („30“, „29,97 fps“); ungültige Werte fallen auf 30 zurück. */
+export function parseFps(text: string): number {
+  const fps = Number(/\d+(?:[.,]\d+)?/.exec(text)?.[0].replace(',', '.'))
+  return fps > 0 ? fps : DEFAULT_FPS
+}
+
+/** Zeilen des Ablaufs. Anders als `lines()` bleiben Zeitangaben wie „1.5 s“ unangetastet. */
+function beats(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim())
+    .filter(Boolean)
+}
+
+function section(title: string, items: ReadonlyArray<string | false>): string {
+  const body = items.filter(Boolean)
+  return body.length === 0 ? '' : `# ${title}\n${body.join('\n')}`
+}
+
+/**
+ * Regeln zur Python-Schnittstelle. Blender 5.0 hat mehrere Aufrufe entfernt, die in älterem
+ * Beispielcode noch überall stehen. Geprüft mit bpy 4.5.18 und 5.3.1.
+ */
+function apiRules(major: number | null, format: string): string[] {
+  const video = /mp4|h\.?26|mov|webm|mkv|video/i.test(format)
+  const modern = [
+    'EEVEE is called "BLENDER_EEVEE".',
+    'Action.fcurves no longer exists. Read F-curves with bpy_extras.anim_utils.action_get_channelbag_for_slot(action, animation_data.action_slot).fcurves.',
+    'Scene.node_tree no longer exists. The compositor uses scene.compositing_node_group.',
+    `Set render.image_settings.media_type to ${video ? '"VIDEO" before file_format = "FFMPEG"' : '"IMAGE" before choosing file_format'}.`,
+  ]
+  const legacy = [
+    'EEVEE is called "BLENDER_EEVEE_NEXT" in 4.2 to 4.5 and "BLENDER_EEVEE" before 4.2.',
+    'Read F-curves with action.fcurves. The compositor uses scene.use_nodes and scene.node_tree.',
+    `render.image_settings.media_type does not exist yet; set ${video ? 'file_format = "FFMPEG"' : 'file_format'} directly.`,
+  ]
+  if (major === null) {
+    return [
+      'Check bpy.app.version and support both API generations:',
+      ...modern.map((rule) => `Blender 5.0 and newer: ${rule}`),
+      ...legacy.map((rule) => `Blender 4.x: ${rule}`),
+    ]
+  }
+  return major >= 5 ? modern : legacy
+}
+
+function motionRules(values: Values, frames: number): string[] {
+  return [
+    `Use frames 1 to ${frames} (frame_start = 1, frame_end = ${frames}) and derive every keyframe from the frame rate, not from hard-coded numbers.`,
+    'Choose the interpolation of every keyframe on purpose: linear for constant rotation, eased for starts and stops.',
+    bool(values, 'loop') &&
+      `Seamless loop: the pose on frame ${frames + 1} must equal frame 1, so key the closing pose on frame ${frames + 1} and render only up to frame ${frames}.`,
+  ].filter((rule): rule is string => typeof rule === 'string')
+}
+
+const category: CategoryDef = {
+  id: 'blender-animation',
+  label: 'Blender-Animation',
+  description: 'Aufträge, mit denen Claude 3D-Animationen in Blender baut',
+  order: 25,
+  templateLabel: 'Animations-Vorlage',
+  templates: BLENDER_TEMPLATES,
+  fields: [
+    {
+      id: 'mode',
+      type: 'combo',
+      label: 'Umsetzung',
+      half: true,
+      default: SCRIPT_MODE,
+      options: [SCRIPT_MODE, MCP_MODE],
+      hint: 'Skript: in Blender unter „Scripting“ einfügen. MCP: Claude ist mit Blender verbunden.',
+    },
+    {
+      id: 'version',
+      type: 'combo',
+      label: 'Blender-Version',
+      half: true,
+      default: '5.3',
+      options: ['5.3', '5.2 LTS', '4.5 LTS', '4.2 LTS'],
+      hint: 'Steht beim Start von Blender im Begrüssungsfenster. Wichtig, weil alte Skripte in 5.x abbrechen.',
+    },
+    {
+      id: 'idea',
+      type: 'textarea',
+      label: 'Motiv & Szene',
+      rows: 3,
+      placeholder: 'z. B. goldenes Logo „KodiniTools“ über einer dunkelblauen, spiegelnden Fläche',
+    },
+    {
+      id: 'timeline',
+      type: 'textarea',
+      label: 'Ablauf',
+      rows: 4,
+      placeholder:
+        'Ein Schritt pro Zeile, gern mit Zeit:\n0–2 s: Logo dreht sich ins Bild\n2–4 s: Licht streift über die Kanten',
+      hint: 'Leer lassen = Claude schlägt einen passenden Ablauf vor.',
+    },
+    {
+      id: 'animation',
+      type: 'combo',
+      label: 'Animationsart',
+      default: 'object animation with keyframes',
+      options: [
+        'object animation with keyframes',
+        'logo reveal',
+        'product turntable, constant 360° rotation',
+        'animated 3D text',
+        'exploded view, parts separate and reassemble',
+        'camera fly-through',
+        'abstract motion graphics with procedural geometry',
+        'simple character animation',
+        'animated chart or infographic',
+        'physics simulation',
+      ],
+    },
+    {
+      id: 'style',
+      type: 'combo',
+      label: 'Stil / Look',
+      default: 'photorealistic, physically based materials',
+      options: [
+        'photorealistic, physically based materials',
+        'clean studio product look',
+        'low poly, flat shaded',
+        'clay render, soft matte materials',
+        'stylized cartoon with toon shading',
+        'minimal motion graphics, bold flat colors',
+        'neon cyberpunk, emissive materials',
+        'isometric miniature diorama',
+      ],
+    },
+    {
+      id: 'materials',
+      type: 'textarea',
+      label: 'Materialien & Farben',
+      rows: 2,
+      placeholder: 'z. B. gebürstetes Gold (#C9A227), Hintergrund Navy (#0B1B3A)',
+    },
+    {
+      id: 'camera',
+      type: 'combo',
+      label: 'Kamera',
+      half: true,
+      default: 'slow dolly in',
+      options: [
+        'static camera',
+        'slow dolly in',
+        'slow dolly out',
+        'orbit around the subject',
+        'low angle, rising crane move',
+        'tracking shot following the subject',
+        'fly-through along a curve path',
+        'top-down view',
+        'orthographic isometric view',
+      ],
+    },
+    {
+      id: 'lens',
+      type: 'combo',
+      label: 'Objektiv & Schärfe',
+      half: true,
+      default: '50 mm, everything in focus',
+      options: [
+        '50 mm, everything in focus',
+        '85 mm, shallow depth of field on the subject',
+        '35 mm, natural perspective',
+        '24 mm wide angle',
+        '100 mm macro, shallow depth of field',
+      ],
+    },
+    {
+      id: 'lighting',
+      type: 'combo',
+      label: 'Licht',
+      default: 'three-point lighting with soft area lights',
+      options: [
+        'three-point lighting with soft area lights',
+        'bright, even studio light on a seamless backdrop',
+        'dark scene with strong rim light',
+        'warm low sun, long shadows',
+        'procedural daylight sky',
+        'colored neon lights',
+      ],
+    },
+    {
+      id: 'effects',
+      type: 'chips',
+      label: 'Effekte & Simulation',
+      options: [
+        'motion blur',
+        'subtle bloom on bright areas',
+        'volumetric fog',
+        'particles',
+        'rigid body physics',
+        'cloth simulation',
+        'smoke or fire',
+        'fluid simulation',
+        'procedural noise displacement',
+      ],
+      hint: 'Simulationen brauchen Zeit zum Berechnen, Rauch und Flüssigkeit am meisten.',
+    },
+    {
+      id: 'duration',
+      type: 'slider',
+      label: 'Dauer',
+      half: true,
+      min: 1,
+      max: 60,
+      step: 1,
+      default: 6,
+      unit: 'Sekunden',
+    },
+    {
+      id: 'fps',
+      type: 'combo',
+      label: 'Bilder pro Sekunde',
+      half: true,
+      default: '30',
+      options: ['24', '25', '30', '60'],
+    },
+    {
+      id: 'format',
+      type: 'combo',
+      label: 'Bildformat',
+      half: true,
+      default: '1920 × 1080 (16:9)',
+      options: [
+        '1920 × 1080 (16:9)',
+        '3840 × 2160 (16:9, 4K)',
+        '1080 × 1920 (9:16)',
+        '1080 × 1080 (1:1)',
+        '1080 × 1350 (4:5)',
+      ],
+    },
+    {
+      id: 'engine',
+      type: 'combo',
+      label: 'Render-Engine',
+      half: true,
+      default: 'EEVEE',
+      options: ['EEVEE', 'Cycles'],
+      hint: 'EEVEE rendert schnell, Cycles realistischer und deutlich langsamer.',
+    },
+    {
+      id: 'output',
+      type: 'combo',
+      label: 'Ausgabe',
+      default: 'MP4 (H.264)',
+      options: ['MP4 (H.264)', 'PNG sequence', 'PNG sequence with transparent background'],
+      hint: 'PNG-Sequenz: Ein abgebrochenes Rendering lässt sich fortsetzen.',
+    },
+    {
+      id: 'loop',
+      type: 'toggle',
+      label: 'Nahtlose Schleife',
+      default: false,
+      hint: 'Das letzte Bild geht ohne Sprung ins erste über.',
+    },
+    {
+      id: 'assets',
+      type: 'textarea',
+      label: 'Eigene Dateien',
+      rows: 2,
+      placeholder: 'Ein Pfad pro Zeile, z. B. C:\\Projekte\\logo.svg',
+      hint: 'Modelle, Logos, Texturen oder Schriften, die Claude laden soll.',
+    },
+    {
+      id: 'rules',
+      type: 'chips',
+      label: 'Vorgaben an Claude',
+      default: [
+        'Put all adjustable values (colors, timing, sizes) at the top of the script',
+        'Do not start the final render automatically',
+      ],
+      options: [
+        'Put all adjustable values (colors, timing, sizes) at the top of the script',
+        'Do not start the final render automatically',
+        'Write code comments in German',
+        'Ask me before you start if something important is unclear',
+        'Keep the scene light enough for a laptop without a dedicated GPU',
+        'Keep existing objects in my file untouched',
+      ],
+    },
+    {
+      id: 'extra',
+      type: 'textarea',
+      label: 'Weitere Wünsche',
+      rows: 2,
+      placeholder: 'Was sonst noch wichtig ist oder vermieden werden soll.',
+    },
+  ],
+  outputs: [{ key: 'prompt', label: 'Auftrag für Claude', primary: true }],
+  build: (values) => {
+    const idea = str(values, 'idea')
+    if (idea === '') return { prompt: '' }
+
+    const mode = str(values, 'mode')
+    const version = str(values, 'version').replace(/^blender\s*/i, '')
+    const blender = version ? `Blender ${version}` : 'Blender'
+    const steps = beats(str(values, 'timeline'))
+    const assets = beats(str(values, 'assets'))
+    const effects = list(values, 'effects')
+    const seconds = num(values, 'duration', 6)
+    const fps = parseFps(str(values, 'fps'))
+    const frames = Math.max(1, Math.round(seconds * fps))
+    const output = str(values, 'output')
+    const line = (label: string, value: string): string | false =>
+      value !== '' && `- ${label}: ${value}`
+    const bullet = (text: string): string => `- ${text}`
+
+    const task =
+      mode === MCP_MODE
+        ? `Build this animation directly in ${blender} through the connected Blender tools.`
+        : mode === SCRIPT_MODE || mode === ''
+          ? `Write one complete Python script (bpy) that builds this animation in ${blender}.`
+          : `Create this animation in ${blender}. How to deliver it: ${sentence(mode)}`
+
+    const delivery =
+      mode === MCP_MODE
+        ? [
+            'Work in small steps: scene and materials, light and camera, animation, render settings.',
+            'After each step, check the result with a viewport image if your tools allow it, and fix problems before you go on.',
+            'At the end, tell me what you built and how I start the render.',
+          ]
+        : [
+            'Return the script in a single code block, complete and without placeholders.',
+            'It must run from the Text Editor in the Scripting workspace without extra add-ons, and running it twice must not create duplicates.',
+            'After the script, explain in a few short steps how I run it, preview it and start the render.',
+          ]
+
+    const parts = [
+      section('Task', [task]),
+      section('Scene', [
+        idea,
+        line('Type of animation', str(values, 'animation')),
+        line('Style', str(values, 'style')),
+        line('Materials and colors', beats(str(values, 'materials')).join('; ')),
+        line('Lighting', str(values, 'lighting')),
+        line('Effects', effects.join(', ')),
+      ]),
+      section(
+        'Timeline',
+        steps.length > 0
+          ? steps.map((step, i) => `${i + 1}. ${step}`)
+          : [
+              bool(values, 'loop')
+                ? `Plan one continuous movement over the ${seconds} seconds, without an opening or a resting final pose, so that it can loop.`
+                : `Plan a clear sequence for the ${seconds} seconds: opening, main movement, resting final pose.`,
+            ],
+      ),
+      section('Camera', [
+        line('Movement', str(values, 'camera')),
+        line('Lens', str(values, 'lens')),
+        '- Keep the subject fully in frame unless the timeline says otherwise.',
+      ]),
+      section('Render settings', [
+        `- Length: ${seconds} seconds at ${fps} fps = ${frames} frames`,
+        line('Resolution', str(values, 'format')),
+        line('Engine', str(values, 'engine')),
+        line('Output', output),
+        '- Save to a "render" folder next to the .blend file. If the file has not been saved yet, use a folder in the home directory and print the full path.',
+      ]),
+      section('My files', assets.map(bullet)),
+      section('Animation rules', motionRules(values, frames).map(bullet)),
+      section('Blender Python API', [
+        ...apiRules(blenderMajor(version), output).map(bullet),
+        '- Prefer bpy.data and direct properties over bpy.ops where possible, because operators depend on the current context.',
+      ]),
+      section(
+        'Requirements',
+        [...list(values, 'rules'), ...beats(str(values, 'extra'))].map(bullet),
+      ),
+      section('Delivery', delivery.map(bullet)),
+    ]
+    return { prompt: parts.filter(Boolean).join('\n\n') }
+  },
+  ai: {
+    system: [
+      'You are a senior Blender technical artist. You write prompts that a user gives to Claude, which then builds a 3D animation in Blender, either by writing a Python script (bpy) or by controlling Blender through connected tools (MCP).',
+      'Your output is the prompt, never the script itself. Do not include Python code beyond the names of properties and functions.',
+      'Write the prompt in English, whatever language the user used. Keep names, text that appears in the animation, file paths and color values exactly as given.',
+      'Keep the heading structure of the draft (# Task, # Scene, # Timeline, # Camera, # Render settings, # Animation rules, # Blender Python API, # Requirements, # Delivery, plus # My files if present).',
+      'Make the scene buildable: describe each object by its shape, approximate size in meters, position, material values (base color, metallic, roughness, emission) and how it can be made from primitives, curves, text objects, modifiers or Geometry Nodes. Avoid anything that needs hand sculpting or external assets the user did not list.',
+      'Turn the timeline into beats with start and end times and the matching frame numbers. Beats must cover the whole length without exceeding it. For each beat say what moves, along which axis, from which value to which value, and with which easing.',
+      'Apply animation principles where they fit: anticipation, overlap, settling, one clear focus at a time. The camera and the subject should not compete.',
+      'Keep length, frame rate, frame count, resolution, engine, output, loop and all requirements exactly as set. Keep every rule under "Blender Python API" with its exact identifiers; do not add API claims you are not sure about.',
+      'If several variants are requested, vary the staging, the timing and the camera work, not the subject or the technical settings.',
+    ].join('\n'),
+  },
+}
+
+export default category
